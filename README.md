@@ -11,8 +11,15 @@ Native SwiftUI and SwiftData, iOS 18+. Your data stays on your phone: no sign-up
 - **Quick logging** from the + button, Siri, the Action button or the Lock Screen.
 - **Light and dark**, hidden balances, a Face ID lock, and your data out again whenever you want.
 
-<!-- Screenshots: add images to docs/screenshots/ and link them here. -->
-*Screenshots will go here.*
+| Overview | Accounts | Bills |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/overview.png" width="240" alt="Overview with net worth, safe to spend and upcoming bills"> | <img src="docs/screenshots/accounts.png" width="240" alt="Accounts as a stack of cards for cash, Landbank, Maya, GCash and crypto"> | <img src="docs/screenshots/bills.png" width="240" alt="Bills with one due today and fixed costs per month"> |
+
+| Type or say it all at once | Check it, then save | Dark mode |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/brain-dump-text.png" width="240" alt="Brain dump with six entries typed as one line"> | <img src="docs/screenshots/brain-dump-review.png" width="240" alt="The same line read as six entries, ready to save"> | <img src="docs/screenshots/overview-dark.png" width="240" alt="Overview in dark mode"> |
+
+*Every amount shown is invented sample data.*
 
 ## Set up
 
