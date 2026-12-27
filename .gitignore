@@ -1,0 +1,30 @@
+# Personal, never committed
+CLAUDE.local.md
+.claude/settings.local.json
+*.xcconfig
+!Config.example.xcconfig
+
+# Files made by Back up and Export summary
+Pitaka backup *.json
+pitaka-summary-*
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+DerivedData/
+build/
+*.xcresult
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.hmap
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Packages/
+
+# macOS
+.DS_Store

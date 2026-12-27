@@ -1,0 +1,15 @@
+// Committed defaults. The project reads this file, so a fresh clone builds with no setup.
+//
+// For your own values, create Config/Config.xcconfig (gitignored) next to this file and put
+// only the lines you want to change in it. Don't copy this file whole: it includes the other.
+//
+//   APP_BUNDLE_ID = com.yourname.pitaka
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   COINGECKO_DEMO_API_KEY = your-key
+
+APP_BUNDLE_ID = com.example.pitaka
+DEVELOPMENT_TEAM =
+// Optional. Prices work without a key; a free demo key raises the rate limit.
+COINGECKO_DEMO_API_KEY =
+
+#include? "Config.xcconfig"
