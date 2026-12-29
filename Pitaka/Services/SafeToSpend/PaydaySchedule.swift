@@ -19,6 +19,14 @@ enum PaydaySchedule: Hashable, Sendable {
         return calendar.date(byAdding: DateComponents(month: ahead + 1, day: -1), to: start) ?? now
     }
 
+    /// Three month ends to compare. A month with less than a week left is skipped.
+    static func monthEnds(from now: Date = .now, calendar: Calendar = .current) -> [Date] {
+        let thisMonth = endOfMonth(ahead: 0, from: now, calendar: calendar)
+        let daysLeft = (calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: thisMonth)).day ?? 0) + 1
+        let first = daysLeft >= 7 ? 0 : 1
+        return (first..<first + 3).map { endOfMonth(ahead: $0, from: now, calendar: calendar) }
+    }
+
     /// The first payday after today. On payday itself this is already the following one.
     func nextPayday(after now: Date, calendar: Calendar = .current) -> Date { paydays(around: now, calendar).next }
 

@@ -98,7 +98,7 @@ After pairing, it is one tap: **⇧⌘S** on the Mac, or Sync in Settings on the
 - Privacy Mode hides every amount. Lock the app with Face ID or Touch ID.
 
 **Answers before you decide**
-- **Safe to spend:** a daily pace after bills, debts and a buffer, until payday (*kinsenas*, monthly, every 2 weeks) or any date you pick. It also tells you how long your money will last.
+- **Safe to spend:** a daily pace after bills, debts and a buffer, until payday (*kinsenas*, monthly, every 2 weeks) or any date you pick. It also tells you how long your money will last, and shows it going down day by day with each bill and debt marked.
 - **Bill and debt reminders:** 3 days before and on the day, with no amounts on the Lock Screen.
 - **Survival runway:** how many months your money lasts at your usual spending. It is on the Mac overview.
 - **People who owe me (*pautang*):** split a bill or lend money without it counting as spending.
