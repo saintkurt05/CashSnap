@@ -6,12 +6,12 @@
 	<string>$(COINGECKO_DEMO_API_KEY)</string>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_moneta-sync._tcp</string>
-		<string>_moneta-sync._udp</string>
+		<string>_cashsnap-sync._tcp</string>
+		<string>_cashsnap-sync._udp</string>
 	</array>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Unlocks Pitaka so only you can see your balances.</string>
+	<string>Unlocks CashSnap so only you can see your balances.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Finds your other device on the same Wi-Fi, so Pitaka can sync the two directly.</string>
+	<string>Finds your other device on the same Wi-Fi, so CashSnap can sync the two directly.</string>
 </dict>
 </plist>

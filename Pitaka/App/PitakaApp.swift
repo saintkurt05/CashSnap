@@ -15,7 +15,7 @@ struct PitakaApp: App {
 
     var body: some Scene {
         #if os(macOS)
-        Window("Pitaka", id: "main") { withLedger { RootNavigationView() } }
+        Window("CashSnap", id: "main") { withLedger { RootNavigationView() } }
             .defaultSize(width: 1180, height: 780).windowResizability(.contentMinSize)
             .commands { PitakaCommands(navigation: navigation, lock: lock, sync: SyncSetup.shared?.service) }
         Settings { withLedger { MacSettings() } }

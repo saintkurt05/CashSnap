@@ -1,10 +1,10 @@
 import AppIntents
 import Observation
 
-/// Opens Pitaka on the logging sheet. Compiled into the app and its controls: the control shows it, the app runs it.
+/// Opens CashSnap on the logging sheet. Compiled into the app and its controls: the control shows it, the app runs it.
 struct OpenQuickLogIntent: AppIntent {
     static let title: LocalizedStringResource = "Open quick log"
-    static let description = IntentDescription("Opens Pitaka with the number pad ready.")
+    static let description = IntentDescription("Opens CashSnap with the number pad ready.")
     static let openAppWhenRun = true
 
     @MainActor

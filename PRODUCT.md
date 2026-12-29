@@ -1,4 +1,4 @@
-# Pitaka
+# CashSnap
 
 From the owner's written brief, not an interview.
 

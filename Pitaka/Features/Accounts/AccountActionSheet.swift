@@ -73,7 +73,7 @@ struct ReconcileSheet: View {
                         }
                     } header: { if targets.count == 1, let target { Text(target.name).foregroundStyle(AppTheme.muted) } } footer: {
                         if alreadyMatches {
-                            Label("This already matches Pitaka, so there’s nothing to change.", systemImage: "checkmark.circle").foregroundStyle(AppTheme.gain)
+                            Label("This already matches CashSnap, so there’s nothing to change.", systemImage: "checkmark.circle").foregroundStyle(AppTheme.gain)
                         } else if let errorMessage {
                             Label(errorMessage, systemImage: "exclamationmark.triangle").foregroundStyle(AppTheme.caution)
                         } else {
@@ -82,7 +82,7 @@ struct ReconcileSheet: View {
                     }
                     if let target {
                         Section {
-                            ValueRow("Pitaka says") { Text(Format.money(target.balance)).privacyMasked() }
+                            ValueRow("CashSnap says") { Text(Format.money(target.balance)).privacyMasked() }
                             if let amount { ValueRow("Adjustment") { SignedAmount(text: Format.moneySigned(amount - target.balance), value: amount - target.balance).privacyMasked() } }
                         }
                     }

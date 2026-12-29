@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Getting data out of Pitaka, back in, or gone.
+/// Getting data out of CashSnap, back in, or gone.
 struct DataSection: View {
     private enum Outcome: Equatable { case done(String), failed(String) }
 
@@ -39,7 +39,7 @@ struct DataSection: View {
                 }
             Button("Restore from a backup") { outcome = nil; isChoosing = true }
                 .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.json], onCompletion: open)
-                .alert("Replace everything in Pitaka?", isPresented: $confirmsRestore, presenting: found) { backup in
+                .alert("Replace everything in CashSnap?", isPresented: $confirmsRestore, presenting: found) { backup in
                     Button("Replace", role: .destructive) { restore(backup) }
                     Button("Cancel", role: .cancel) {}
                 } message: { backup in
@@ -61,7 +61,7 @@ struct DataSection: View {
             Button("Erase all data", role: .destructive) { confirmsErase = true }.foregroundStyle(AppTheme.loss)
                 .confirmationDialog("Erase every account, bill and entry?", isPresented: $confirmsErase, titleVisibility: .visible) {
                     Button("Erase everything", role: .destructive, action: erase)
-                } message: { Text("Pitaka starts again with its default accounts at zero. \(sync?.trusted.isEmpty ?? true ? "" : "Your other device keeps its copy. ")This can’t be undone.") }
+                } message: { Text("CashSnap starts again with its default accounts at zero. \(sync?.trusted.isEmpty ?? true ? "" : "Your other device keeps its copy. ")This can’t be undone.") }
         } footer: {
             Text("Your ledger stays on this \(Platform.deviceKind)\(sync?.trusted.isEmpty ?? true ? "" : " and the devices you sync with"). \(AppDefaults.cryptoEnabled ? "Only coin names and searches are sent out, to look up prices." : "Only exchange rate requests are sent out.")").foregroundStyle(AppTheme.muted)
         }
@@ -73,7 +73,7 @@ struct DataSection: View {
             let backup = try LedgerBackup(of: context)
             file = BackupFile(name: backup.fileName, data: try backup.encoded())
             isSaving = true
-        } catch { outcome = .failed("The backup couldn’t be made. Restart Pitaka and try again.") }
+        } catch { outcome = .failed("The backup couldn’t be made. Restart CashSnap and try again.") }
     }
 
     private func open(_ result: Result<URL, any Error>) {

@@ -276,7 +276,7 @@ private struct PersonEditorSheet: View {
                         TextField("JUAN DELA CRUZ", text: $aliases, axis: .vertical).textInputAutocapitalization(.characters).autocorrectionDisabled()
                             .accessibilityLabel("Names in bank messages")
                     } header: { Text("Names in bank messages").foregroundStyle(AppTheme.muted) } footer: {
-                        Text("When money arrives from one of these names, Pitaka offers to apply it here. Separate names with commas.").foregroundStyle(AppTheme.muted)
+                        Text("When money arrives from one of these names, CashSnap offers to apply it here. Separate names with commas.").foregroundStyle(AppTheme.muted)
                     }
                     Section { Toggle("Suggest this person", isOn: $isSuggested) }
                 }

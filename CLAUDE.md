@@ -1,6 +1,6 @@
-# Pitaka
+# CashSnap
 
-Calm, native iPhone and Mac tracker for accounts, bills and crypto. SwiftUI, SwiftData, Swift 6, iOS 18+, macOS 15+, one target for both. No third-party packages, no backend, no accounts.
+Calm, native iPhone and Mac tracker for accounts, bills and crypto. SwiftUI, SwiftData, Swift 6, iOS 18+, macOS 15+, one target for both. No third-party packages, no backend, no accounts. The app is called CashSnap everywhere people see it. The Xcode project, module, types, bundle ID, store (`Pitaka.store`), `pitaka-backup` format and sync key labels keep the first name, Pitaka: renaming them breaks builds, saved data or pairings.
 
 ## Commands
 

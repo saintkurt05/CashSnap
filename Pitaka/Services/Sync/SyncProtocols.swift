@@ -32,7 +32,7 @@ protocol PeerSyncTransporting: AnyObject {
     var state: PeerSyncState { get }
     var nearby: [NearbyPeer] { get }
     var trusted: [TrustedPeer] { get }
-    /// Stay findable while Pitaka is open, not only while the sync screen is.
+    /// Stay findable while CashSnap is open, not only while the sync screen is.
     var staysReady: Bool { get set }
 
     /// Start looking. Safe to call repeatedly. Balanced by `stop()`.

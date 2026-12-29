@@ -96,7 +96,7 @@ final class LocalPeerSyncService: PeerSyncTransporting {
             endSearch()
             if let current, !current.isFinished {
                 drop(current, saying: .left)
-                if current.isVisible { state = .failed("The sync didn’t finish because Pitaka left the screen. Keep it open on both devices, then sync again.") }
+                if current.isVisible { state = .failed("The sync didn’t finish because CashSnap left the screen. Keep it open on both devices, then sync again.") }
             } else if wasSearching {
                 state = .idle
             }
@@ -115,7 +115,7 @@ final class LocalPeerSyncService: PeerSyncTransporting {
         }
         endSearch()
         guard let peer = inRange[peerID] else {
-            return giveUp("That device isn’t in range any more. Open Sync in Pitaka on it, then try again.")
+            return giveUp("That device isn’t in range any more. Open Sync in CashSnap on it, then try again.")
         }
         guard peer.version == me.version else {
             return giveUp(peer.version > me.version ? SyncError.newerVersion.localizedDescription : StopCode.newerVersion.sentence(about: name(of: peer)))
@@ -137,17 +137,17 @@ final class LocalPeerSyncService: PeerSyncTransporting {
         if let current, current.isVisible, !current.isFinished { return }
         guard search == nil else { return }
         guard !trusted.isEmpty else {
-            return giveUp("No device is paired yet. Open Sync in Pitaka on both devices, then tap the other one when it appears.")
+            return giveUp("No device is paired yet. Open Sync in CashSnap on both devices, then tap the other one when it appears.")
         }
         guard trusted.contains(where: { !needsPairing.contains($0.id) }) else {
-            return giveUp("\(namesOfTrusted) must be paired again. Open Sync in Pitaka on both devices, then tap it when it appears.")
+            return giveUp("\(namesOfTrusted) must be paired again. Open Sync in CashSnap on both devices, then tap it when it appears.")
         }
         if let peer = trusted.first(where: { inRange[$0.id] != nil && !needsPairing.contains($0.id) }) { return connect(to: peer.id) }
         state = .searching
         search = Task { [weak self, limit = timing.search] in
             try? await Task.sleep(for: limit)
             guard !Task.isCancelled, let self else { return }
-            giveUp("Couldn’t find \(namesOfTrusted). Open Sync in Pitaka on it, and check that both devices use the same Wi-Fi.")
+            giveUp("Couldn’t find \(namesOfTrusted). Open Sync in CashSnap on it, and check that both devices use the same Wi-Fi.")
         }
         refresh()
     }
@@ -231,7 +231,7 @@ final class LocalPeerSyncService: PeerSyncTransporting {
             #else
             let settings = "Settings"
             #endif
-            state = .failed("Pitaka can’t look for devices. Turn it on in \(settings) > Privacy & Security > Local Network, then try again.")
+            state = .failed("CashSnap can’t look for devices. Turn it on in \(settings) > Privacy & Security > Local Network, then try again.")
         }
     }
 
@@ -588,10 +588,10 @@ private enum StopCode: String, Codable {
         case .unpaired: "\(name) and this device no longer recognize each other. Open Sync on both, then tap \(name) to pair again."
         case .tooManyAttempts: "There were too many tries to pair. Wait five minutes, then try again."
         case .noKeychain: "The pairing couldn’t be saved in the Keychain. Unlock both devices, then pair again."
-        case .left: "Pitaka was closed on \(name). Keep it open on both devices, then sync again."
-        case .timedOut: "\(name) didn’t answer. Open Sync in Pitaka on it, then try again."
+        case .left: "CashSnap was closed on \(name). Keep it open on both devices, then sync again."
+        case .timedOut: "\(name) didn’t answer. Open Sync in CashSnap on it, then try again."
         case .damaged: "Something arrived damaged on the way between this device and \(name). Sync again."
-        case .newerVersion: "\(name) has an older version of Pitaka. Update it, then sync again."
+        case .newerVersion: "\(name) has an older version of CashSnap. Update it, then sync again."
         case .unusable: "\(name) couldn’t use the data from this device. Its screen says why."
         case .oversold: "Together, both devices sold more of a coin than you had. \(name) says which one. Correct a sale, then sync again."
         case .notSaved: "\(name) couldn’t save the sync. Free up storage on it, then sync again."
@@ -1117,10 +1117,10 @@ enum LinkEvent: Sendable {
 @MainActor
 private final class MultipeerRadio: PeerRadio {
     /// Matches `NSBonjourServices` in Info.plist.
-    static let service = "moneta-sync"
+    static let service = "cashsnap-sync"
     var onEvent: ((RadioEvent) -> Void)?
 
-    private var myself = MCPeerID(displayName: "Pitaka")
+    private var myself = MCPeerID(displayName: "CashSnap")
     private var advertiser: MCNearbyServiceAdvertiser?
     private var browser: MCNearbyServiceBrowser?
     private var ears: RadioEars?
@@ -1131,7 +1131,7 @@ private final class MultipeerRadio: PeerRadio {
     func start(as me: PeerCard) {
         stop()
         // Multipeer shows this name to everyone in range, so it says nothing about the person.
-        myself = MCPeerID(displayName: "Pitaka")
+        myself = MCPeerID(displayName: "CashSnap")
         let run = UUID()
         self.run = run
         let ears = RadioEars { [weak self] event in
@@ -1262,7 +1262,7 @@ private final class LinkEars: NSObject, MCSessionDelegate {
         pass(.frame(data))
     }
 
-    // Pitaka uses neither streams nor files, and a file would land on the disk.
+    // CashSnap uses neither streams nor files, and a file would land on the disk.
     func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {
         stream.close()
         refuse(session)

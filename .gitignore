@@ -13,6 +13,8 @@ CLAUDE.local.md
 *.store
 *.store-*
 SyncBackups/
+CashSnap backup *.json
+cashsnap-summary-*
 Pitaka backup *.json
 pitaka-summary-*
 
@@ -37,3 +39,7 @@ Packages/
 
 # macOS
 .DS_Store
+
+# LinkedIn video
+video/node_modules/
+video/out/

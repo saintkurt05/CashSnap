@@ -205,7 +205,7 @@ enum SyncError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .corrupted: "The data arrived damaged, so nothing was changed. Try again."
-        case .newerVersion: "The other device has a newer version of Pitaka. Update this one, then sync again."
+        case .newerVersion: "The other device has a newer version of CashSnap. Update this one, then sync again."
         case let .unusable(reason): reason
         case .separateLedgers: "Both devices already have entries that were never synced. Choose which ledger to keep."
         case let .oversold(coin): "Together, both devices sold more \(coin) than you had. Correct one of the sales, then sync again. Nothing was changed."

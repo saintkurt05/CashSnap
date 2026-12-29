@@ -1,4 +1,4 @@
-# Pitaka guide
+# CashSnap guide
 
 How each part works. The [README](../README.md) has the overview and the setup.
 
@@ -23,9 +23,9 @@ Open **Owed to me** on the Accounts tab. It also has what you owe others, and ev
 - **Record only** keeps track of an older debt without changing a balance.
 - **Split a bill:** log the full amount as an expense, tap **Split with others** and add names. Only your share counts as spending, and everyone else gets an IOU.
 - **Part payments** show what is left. **Write off** closes an IOU without pretending money arrived.
-- **Reminders** are a message you can edit, copy or share. Pitaka never sends anything.
-- **When a bank message shows money from someone who owes you**, Pitaka asks before applying it, oldest IOU first. Anything extra stays income. If their bank uses another name, add it under the person's Edit button.
-- **Contacts:** Pitaka only sees the contact you choose, and never asks for the whole list.
+- **Reminders** are a message you can edit, copy or share. CashSnap never sends anything.
+- **When a bank message shows money from someone who owes you**, CashSnap asks before applying it, oldest IOU first. Anything extra stays income. If their bank uses another name, add it under the person's Edit button.
+- **Contacts:** CashSnap only sees the contact you choose, and never asks for the whole list.
 
 ## Cool-off vault
 
@@ -33,7 +33,7 @@ For something you want but don't need today. Tap **Pause 48h instead** while log
 
 - **Nothing is spent while it waits.** Balances, safe to spend and spending totals don't change until you log the expense.
 - **When the pause is over** you get one reminder, never between 10 PM and 9 AM. Skip it, wait another day, or log it as an expense. You can also decide earlier.
-- **Skipped items add up** to what you kept. Pitaka can start a transfer to savings for the same amount.
+- **Skipped items add up** to what you kept. CashSnap can start a transfer to savings for the same amount.
 - **See the cost first:** what is left per day until payday, how many days of usual spending it equals, and hours of work if you enter your hourly pay. That pay stays on the device.
 - **Reminders hide the name and price** while balances are hidden or the app lock is on.
 
@@ -41,21 +41,21 @@ For something you want but don't need today. Tap **Pause 48h instead** while log
 
 - **The + button** is on every tab. Type an amount, tap a category, tap Save. The account you last used for that category is already chosen.
 - **Transfers** have one-tap fees, or type your own. The fee leaves the source account and counts as spending.
-- **From a receipt:** screenshot a GCash, Maya or Landbank receipt, choose Copy and Delete, then tap + and Paste. Or pick it from Photos. On the Mac, drop the picture on the sheet or import a file. Pitaka fills in the amount, fee, date, reference and account. Check it, pick a category if asked, and save.
-- **Cash-in texts work too.** A store or kiosk cash-in is logged as a transfer from Cash, with its fee. Keep the sender's name in the screenshot so Pitaka knows the wallet. Import the text or the kiosk slip, not both: their reference numbers differ.
-- **Receipts are read on your iPhone.** The picture is never saved or sent. If the reference number is already logged, Pitaka says so.
-- **Brain dump:** tap Brain dump to type or dictate several at once, such as `300 grab, 200 lunch gcash, 60 snack cash`. Check the list, then save it in one tap. Anything Pitaka can't read stays in the box.
+- **From a receipt:** screenshot a GCash, Maya or Landbank receipt, choose Copy and Delete, then tap + and Paste. Or pick it from Photos. On the Mac, drop the picture on the sheet or import a file. CashSnap fills in the amount, fee, date, reference and account. Check it, pick a category if asked, and save.
+- **Cash-in texts work too.** A store or kiosk cash-in is logged as a transfer from Cash, with its fee. Keep the sender's name in the screenshot so CashSnap knows the wallet. Import the text or the kiosk slip, not both: their reference numbers differ.
+- **Receipts are read on your iPhone.** The picture is never saved or sent. If the reference number is already logged, CashSnap says so.
+- **Brain dump:** tap Brain dump to type or dictate several at once, such as `300 grab, 200 lunch gcash, 60 snack cash`. Check the list, then save it in one tap. Anything CashSnap can't read stays in the box.
 - **Bank alerts:** paste a Landbank, Maya or GCash message into the brain dump. It picks up the amount, fee, account, merchant and reference number.
 - **Apple Intelligence** (iOS 26 and later, on supported iPhones) helps with unfamiliar words. It runs on your phone. Without it, everything still works.
 - **A due bill** shows Log now and Skip, on Bills and Overview. Turn on Log automatically and it is logged when you open the app on or after the due date.
-- **Pitaka only keeps the record.** It never pays anyone.
+- **CashSnap only keeps the record.** It never pays anyone.
 - **Fixed costs per month** averages weekly and yearly bills and converts dollar bills at the current rate.
 - **Delete a logged payment** and its bill is due again, unless the bill logs itself.
 - **Bill logos:** pick one that comes with the app, a photo or a symbol. Without one, a bill shows its initials or an icon.
 
 ### Siri and Shortcuts
 
-Open Settings > Shortcuts to see what Pitaka offers, or ask Siri to log an expense.
+Open Settings > Shortcuts to see what CashSnap offers, or ask Siri to log an expense.
 
 - **Control Center and Lock Screen:** add the Quick log control. One tap opens the number pad.
 - **Back Tap:** make a shortcut with Log expense. Then in iPhone Settings, open Accessibility > Touch > Back Tap and choose it.
@@ -63,7 +63,7 @@ Open Settings > Shortcuts to see what Pitaka offers, or ask Siri to log an expen
 
 ### Automatic logging
 
-Settings > Automatic logging has the steps for a Shortcuts automation that hands Pitaka each Maya payment text or Landbank iAccess email. You set it up once.
+Settings > Automatic logging has the steps for a Shortcuts automation that hands CashSnap each Maya payment text or Landbank iAccess email. You set it up once.
 
 - You get a notification with **Undo**. Codes, adverts, failed payments and payments already logged are skipped.
 - **Your own accounts:** add your GCash or Maya number, its last 4 digits, or your name. Money sent there is then a transfer, and only the fee counts as spending. This stays on your iPhone and out of backups.
@@ -74,9 +74,9 @@ Settings > Automatic logging has the steps for a Shortcuts automation that hands
 ## Privacy
 
 - **Hide balances:** the eye button swaps every amount for a bar of fixed width.
-- **Face ID lock:** turn it on in Settings. Pitaka then locks whenever you leave it, and the app switcher shows only the lock screen. Your iPhone passcode is the backup.
+- **Face ID lock:** turn it on in Settings. CashSnap then locks whenever you leave it, and the app switcher shows only the lock screen. Your iPhone passcode is the backup.
 - **What leaves your phone:** coin names, coin searches and exchange rate requests. Never amounts or accounts. A summary or backup goes only where you send it.
-- **Sync:** goes straight to a device you paired, encrypted with a key only the two hold. Before each sync that changes something, Pitaka keeps a copy you can go back to.
+- **Sync:** goes straight to a device you paired, encrypted with a key only the two hold. Before each sync that changes something, CashSnap keeps a copy you can go back to.
 
 ## Appearance
 

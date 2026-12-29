@@ -135,7 +135,7 @@ struct QuickLogSheet: View {
             if let message = model.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(AppTheme.caution)
             } else if model.overdraws, let account = model.account {
-                Text("More than \(account.name) holds in Pitaka.").font(.footnote).foregroundStyle(AppTheme.caution)
+                Text("More than \(account.name) holds in CashSnap.").font(.footnote).foregroundStyle(AppTheme.caution)
             }
         }
     }

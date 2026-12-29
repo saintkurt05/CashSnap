@@ -1,6 +1,6 @@
 <div align="center">
 
-# Pitaka
+# CashSnap
 
 **A calm money and crypto tracker for iPhone and Mac. Yours alone, and free.**
 
@@ -15,12 +15,12 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/mac-overview-dark.png">
-  <img src="docs/screenshots/mac-overview-light.png" width="800" alt="Pitaka on a Mac: net worth, safe to spend until payday, survival runway, recent entries and upcoming bills">
+  <img src="docs/screenshots/mac-overview-light.png" width="800" alt="CashSnap on a Mac: net worth, safe to spend until payday, survival runway, recent entries and upcoming bills">
 </picture>
 
 </div>
 
-*Pitaka* is Filipino for wallet. It is a native app that keeps your accounts, bills and coins in one quiet place and answers one question first: what can I safely spend today? There is no sign-up, no bank login and no analytics. It starts set up for the Philippines, and one file changes that.
+CashSnap is a native app that keeps your accounts, bills and coins in one quiet place and answers one question first: what can I safely spend today? There is no sign-up, no bank login and no analytics. It starts set up for the Philippines, and one file changes that.
 
 <table align="center">
   <tr>
@@ -110,7 +110,7 @@ After pairing, it is one tap: **⇧⌘S** on the Mac, or Sync in Settings on the
 **Fast to log, with no bank connection**
 - **Brain dump:** type `300 grab, 200 lunch gcash, 60 snack` and check the list. It works offline.
 - **Receipts:** paste a screenshot or pick a photo on iPhone, or drag and drop on the Mac. Read on the device, then discarded.
-- **Automatic logging:** Apple Shortcuts hands Maya texts and Landbank emails to Pitaka, with Undo.
+- **Automatic logging:** Apple Shortcuts hands Maya texts and Landbank emails to CashSnap, with Undo.
 - Also from Siri, Control Center, the Lock Screen and Back Tap.
 
 The [guide](docs/GUIDE.md) explains how each part works, including privacy, prices, backups and export.
@@ -122,14 +122,14 @@ You need a Mac with Xcode 26 or later and a free Apple ID. There are no packages
 1. Clone it, and copy the example settings. Git ignores your copy.
 
    ```bash
-   git clone https://github.com/saintkurt05/Pitaka.git
+   git clone https://github.com/saintkurt05/CashSnap.git
    ```
    ```bash
-   cd Pitaka && cp Config/Secrets.xcconfig.example Config/Secrets.xcconfig
+   cd CashSnap && cp Config/Secrets.xcconfig.example Config/Secrets.xcconfig
    ```
 
 2. In `Config/Secrets.xcconfig`, set `APP_BUNDLE_ID` to an ID nobody else has. The CoinGecko key is optional.
-3. Open `Pitaka.xcodeproj`. Add your Apple ID in Xcode under Settings > Apple Accounts, then choose your **Personal Team** under Signing & Capabilities.
+3. Open `Pitaka.xcodeproj` (the project keeps its first name). Add your Apple ID in Xcode under Settings > Apple Accounts, then choose your **Personal Team** under Signing & Capabilities.
 4. Run it on your iPhone, then on **My Mac**.
 5. With both on the same Wi-Fi, open Sync on each, check that the 4-digit codes match, and confirm.
 

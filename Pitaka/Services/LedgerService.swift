@@ -45,7 +45,7 @@ enum LedgerError: LocalizedError, Equatable {
         case let .notEnoughCoins(symbol, held, needed, date):
             "This needs \(Format.quantity(needed)) \(symbol), but you held \(Format.quantity(held)) on \(date.formatted(date: .abbreviated, time: .omitted)). Log the earlier buy first, or change the date or quantity."
         case .noDifference: "The actual balance already matches the ledger."
-        case .correctionIsZero: "That’s the balance Pitaka already had, so nothing needed adjusting. Delete this entry instead."
+        case .correctionIsZero: "That’s the balance CashSnap already had, so nothing needed adjusting. Delete this entry instead."
         case .notEditable: "This entry can’t be changed that way. Delete it and log it again."
         case let .useAPocket(name): "Choose a pocket inside \(name)."
         case let .cannotHoldPockets(name): "\(name) can’t hold pockets because it already has its own money or is a pocket itself."
@@ -305,7 +305,7 @@ struct LedgerService {
         return transaction
     }
 
-    /// Fixes a mistyped reconcile. The balance Pitaka had back then stays, so only the gap changes.
+    /// Fixes a mistyped reconcile. The balance CashSnap had back then stays, so only the gap changes.
     func correct(_ row: Transaction, actualBalance: Decimal, date: Date, note: String, reference: String) throws {
         guard row.type == .adjustment, let before = row.previousBalance else { throw LedgerError.notEditable }
         guard actualBalance != before else { throw LedgerError.correctionIsZero }

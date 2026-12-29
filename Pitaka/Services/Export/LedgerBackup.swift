@@ -11,10 +11,10 @@ enum BackupError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .notABackup: "That file isn’t a Pitaka backup. Choose a file made with Back up."
-        case .newerVersion: "This backup comes from a newer version of Pitaka. Update the app, then try again."
+        case .notABackup: "That file isn’t a CashSnap backup. Choose a file made with Back up."
+        case .newerVersion: "This backup comes from a newer version of CashSnap. Update the app, then try again."
         case let .otherCurrency(code):
-            "This backup is in \(code), but Pitaka is set to \(AppDefaults.baseCurrencyCode). Restoring would mislabel every amount, so nothing was changed."
+            "This backup is in \(code), but CashSnap is set to \(AppDefaults.baseCurrencyCode). Restoring would mislabel every amount, so nothing was changed."
         case let .damaged(reason): "This backup can’t be used: \(reason). Nothing was changed. Try another backup."
         case .notSaved: "The backup couldn’t be restored, so nothing was changed. Free up storage if it’s low, then try again."
         }
@@ -234,7 +234,7 @@ extension LedgerBackup {
     }
 
     var fileName: String {
-        "Pitaka backup \(createdAt.formatted(.iso8601.year().month().day().dateSeparator(.dash).timeZone(separator: .omitted)).prefix(10)).json"
+        "CashSnap backup \(createdAt.formatted(.iso8601.year().month().day().dateSeparator(.dash).timeZone(separator: .omitted)).prefix(10)).json"
     }
 
     /// "6 accounts, 3 bills, 5 coins and 120 entries"

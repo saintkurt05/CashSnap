@@ -110,7 +110,7 @@ import Testing
         let year = try export(.lastYear)
         #expect(year.months.map(\.month) == ["2026-10", "2026-11", "2026-12"])
         #expect(year.months.map(\.isUnfinished) == [false, false, true])
-        #expect(year.fileName == "pitaka-summary-2026-10-to-2026-12.json")
+        #expect(year.fileName == "cashsnap-summary-2026-10-to-2026-12.json")
         let december = try #require(year.months.last)
         #expect(december.income == "1234.50" && december.spent == "1207.30" && december.fees == "2.00" && december.net == "27.20")
         #expect(december.savingsRatePercent == "2.20")
@@ -120,7 +120,7 @@ import Testing
         #expect(year.fixedCostsPerMonth == .init(subscriptions: "0.00", essentials: "100.00", total: "100.00", dollarBillsLeftOut: 1))
         #expect(try export(.lastYear, rate: 60).fixedCostsPerMonth.subscriptions == "1200.00")
         #expect(try export(.lastMonth).isEmpty)
-        #expect(try export(.thisMonth).fileName == "pitaka-summary-2026-12.json")
+        #expect(try export(.thisMonth).fileName == "cashsnap-summary-2026-12.json")
         _ = container
     }
 

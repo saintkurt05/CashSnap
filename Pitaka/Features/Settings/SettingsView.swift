@@ -50,7 +50,7 @@ struct SettingsView: View {
         } header: { Text("Privacy").foregroundStyle(AppTheme.muted) } footer: {
             VStack(alignment: .leading, spacing: Space.xs) {
                 if let message = lock.message { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(AppTheme.caution) }
-                Text("The \(method) check locks Pitaka whenever you leave it. Your \(Platform.isMac ? "Mac password" : "iPhone passcode") works as a backup.")
+                Text("The \(method) check locks CashSnap whenever you leave it. Your \(Platform.isMac ? "Mac password" : "iPhone passcode") works as a backup.")
             }
             .foregroundStyle(AppTheme.muted)
         }

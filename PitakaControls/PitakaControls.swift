@@ -13,6 +13,6 @@ struct QuickLogControl: ControlWidget {
             ControlWidgetButton(action: OpenQuickLogIntent()) { Label("Quick log", systemImage: "square.and.pencil") }
         }
         .displayName("Quick log")
-        .description("Opens Pitaka with the number pad ready.")
+        .description("Opens CashSnap with the number pad ready.")
     }
 }

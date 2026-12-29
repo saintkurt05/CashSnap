@@ -31,7 +31,7 @@ struct RootNavigationView: View {
             .lockCover(lock, appearance: appearance)
             .windowAppearance(appearance)
             .followsScreen(lock)
-            // Inactive is still open: another Mac window in front, or an iPhone permission question over Pitaka.
+            // Inactive is still open: another Mac window in front, or an iPhone permission question over CashSnap.
             .onChange(of: scenePhase, initial: true) { _, phase in sync?.setActive(phase != .background) }
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
@@ -83,7 +83,7 @@ struct RootNavigationView: View {
 }
 
 extension View {
-    /// Tells the lock when Pitaka leaves and returns to the screen.
+    /// Tells the lock when CashSnap leaves and returns to the screen.
     fileprivate func followsScreen(_ lock: AppLock) -> some View { modifier(ScreenFollower(lock: lock)) }
 }
 
@@ -96,7 +96,7 @@ private struct ScreenFollower: ViewModifier {
             .onChange(of: scenePhase, initial: true) { _, phase in
                 switch phase {
                 case .active: Task { await lock.didBecomeActive() }
-                // On the Mac this only means another window is in front, with Pitaka still in use beside it.
+                // On the Mac this only means another window is in front, with CashSnap still in use beside it.
                 case .inactive: if !Platform.isMac { lock.willResignActive() }
                 case .background: lock.didEnterBackground()
                 @unknown default: break

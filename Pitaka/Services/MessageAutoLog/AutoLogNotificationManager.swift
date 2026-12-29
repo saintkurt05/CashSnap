@@ -25,7 +25,7 @@ final class AutoLogNotificationManager: NSObject {
         let content = UNMutableNotificationContent()
         switch outcome {
         case .ignored, .duplicate: return
-        case .unclear: content.body = "A bank message couldn’t be logged on its own. Open Pitaka and paste it into Brain dump."
+        case .unclear: content.body = "A bank message couldn’t be logged on its own. Open CashSnap and paste it into Brain dump."
         case let .logged(row, entry):
             // The Lock Screen shows this to anyone.
             let isHidden = defaults.bool(forKey: AppLock.storageKey) || defaults.bool(forKey: PrivacyMode.storageKey)

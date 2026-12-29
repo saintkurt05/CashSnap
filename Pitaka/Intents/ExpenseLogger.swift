@@ -34,8 +34,8 @@ struct ExpenseLogger {
     func currencyQuestion(for amount: Decimal, code: String) -> String? {
         let base = AppDefaults.baseCurrencyCode
         guard code.caseInsensitiveCompare(base) != .orderedSame else { return nil }
-        return hidesDetails ? "Pitaka keeps amounts in \(base). Log this number as \(base), without converting it?"
-            : "Pitaka keeps amounts in \(base). Log this as \(Format.money(amount)), without converting it?"
+        return hidesDetails ? "CashSnap keeps amounts in \(base). Log this number as \(base), without converting it?"
+            : "CashSnap keeps amounts in \(base). Log this as \(Format.money(amount)), without converting it?"
     }
 
     private func account(_ id: UUID?, categoryID: String) throws -> Account? {
@@ -55,11 +55,11 @@ enum LogExpenseError: Error, Equatable, CustomLocalizedStringResourceConvertible
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
-        case .ledgerUnavailable: "Your ledger couldn’t be opened. Open Pitaka to see what’s wrong."
+        case .ledgerUnavailable: "Your ledger couldn’t be opened. Open CashSnap to see what’s wrong."
         case .categoryMissing: "That category no longer exists. Choose another one."
-        case .noAccount: "Add an account in Pitaka first."
+        case .noAccount: "Add an account in CashSnap first."
         case .accountMissing: "That account can’t be used anymore. Choose another one."
-        case .notSaved: "The expense wasn’t saved. Open Pitaka and log it there."
+        case .notSaved: "The expense wasn’t saved. Open CashSnap and log it there."
         case let .refused(error): "\(error.localizedDescription)"
         }
     }

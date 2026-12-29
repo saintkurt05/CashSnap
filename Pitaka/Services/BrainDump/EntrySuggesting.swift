@@ -1,6 +1,6 @@
 import Foundation
 
-/// One entry as a language model describes it. Text only: amounts are checked and turned into `Decimal` by Pitaka.
+/// One entry as a language model describes it. Text only: amounts are checked and turned into `Decimal` by CashSnap.
 struct SuggestedEntry: Codable, Sendable, Equatable {
     var amount: String
     var fee = ""

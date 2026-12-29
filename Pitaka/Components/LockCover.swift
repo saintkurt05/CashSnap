@@ -132,7 +132,7 @@ struct LockScreen: View {
         VStack(spacing: Space.l) {
             Spacer()
             Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(AppTheme.muted).accessibilityHidden(true)
-            Text("Pitaka is locked").font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+            Text("CashSnap is locked").font(.title2.weight(.semibold)).multilineTextAlignment(.center)
             if let message = lock.message {
                 Text(message).font(.subheadline).foregroundStyle(AppTheme.caution).multilineTextAlignment(.center)
             }

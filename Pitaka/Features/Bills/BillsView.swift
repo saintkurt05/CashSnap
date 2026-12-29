@@ -50,7 +50,7 @@ struct BillsView: View {
         ContentUnavailableView {
             Label("No bills yet", systemImage: "calendar")
         } description: {
-            Text("Add rent, load, internet or a subscription. Pitaka reminds you here when it’s due.")
+            Text("Add rent, load, internet or a subscription. CashSnap reminds you here when it’s due.")
         } actions: {
             Button("Add a bill") { editing = EditorRequest() }.buttonStyle(.borderedProminent).tint(AppTheme.action).buttonBorderShape(.capsule)
         }

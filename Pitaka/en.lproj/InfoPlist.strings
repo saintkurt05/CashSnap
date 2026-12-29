@@ -1,0 +1,3 @@
+/* The name people see, also in the Mac's menu bar. The target keeps its first name. */
+"CFBundleName" = "CashSnap";
+"CFBundleDisplayName" = "CashSnap";

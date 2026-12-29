@@ -1,0 +1,9 @@
+node_modules/
+out/
+# Written by npm run generate:audio. A custom song stays private too.
+public/audio/
+.DS_Store
+.env
+# Remotion's agent skills. Restore them with: npx remotion skills add
+.agents/
+.claude/

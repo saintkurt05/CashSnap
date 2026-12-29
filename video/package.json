@@ -1,0 +1,40 @@
+{
+  "name": "cashsnap-video",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "The 45-second CashSnap demo for LinkedIn",
+  "repository": {},
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "private": true,
+  "dependencies": {
+    "@remotion/cli": "4.0.552",
+    "@remotion/media": "4.0.552",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.552"
+  },
+  "devDependencies": {
+    "@remotion/eslint-config-flat": "4.0.552",
+    "@types/react": "19.3.0",
+    "@types/web": "0.0.166",
+    "eslint": "10.15.0",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "studio": "npx remotion studio",
+    "browser": "npx remotion browser ensure",
+    "generate:audio": "node scripts/generate-audio.mjs",
+    "render:4x5": "npx remotion render LinkedInFeed4x5 out/linkedin-4x5.mp4 --codec=h264 --pixel-format=yuv420p --color-space=bt709 --crf=16 --audio-codec=aac --audio-bitrate=192k",
+    "render:16x9": "npx remotion render LinkedInWide16x9 out/linkedin-16x9.mp4 --codec=h264 --pixel-format=yuv420p --color-space=bt709 --crf=16 --audio-codec=aac --audio-bitrate=192k",
+    "render:linkedin": "npm run browser && npm run generate:audio && npm run render:4x5 && npm run render:16x9",
+    "typecheck": "npx tsc --noEmit",
+    "lint": "eslint src && tsc"
+  },
+  "allowScripts": {
+    "esbuild": false
+  }
+}

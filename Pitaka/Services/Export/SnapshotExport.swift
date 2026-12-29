@@ -104,7 +104,7 @@ struct SnapshotExport: Equatable, Sendable {
     /// Names the months covered, not the day it was made.
     var fileName: String {
         let span = [months.first?.month, months.count > 1 ? months.last?.month : nil].compactMap { $0 }.joined(separator: "-to-")
-        return "pitaka-summary-\(span).\(format.rawValue)"
+        return "cashsnap-summary-\(span).\(format.rawValue)"
     }
 
     /// Exactly what is shared.

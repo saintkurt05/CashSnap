@@ -17,7 +17,7 @@ mac_steps() {
     cat <<'STEPS'
 
 Mac screenshots
-  Build a separate demo copy once. It has its own app ID, so it never meets your real Pitaka:
+  Build a separate demo copy once. It has its own app ID, so it never meets your real CashSnap:
 
     xcodebuild build -project Pitaka.xcodeproj -scheme Pitaka -destination 'platform=macOS' -derivedDataPath build/screenshots -quiet APP_BUNDLE_ID=com.example.pitaka CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
 

@@ -14,7 +14,7 @@ struct DeviceSyncView: View {
         NavigationStack {
             Group {
                 if let sync { content(sync) } else {
-                    ContentUnavailableView("Sync isn’t available", systemImage: "arrow.triangle.2.circlepath", description: Text("Restart Pitaka and try again."))
+                    ContentUnavailableView("Sync isn’t available", systemImage: "arrow.triangle.2.circlepath", description: Text("Restart CashSnap and try again."))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -207,11 +207,11 @@ private struct SyncList: View {
         } header: { Text("Nearby").foregroundStyle(AppTheme.muted) } footer: {
             if sync.nearby.isEmpty {
                 VStack(alignment: .leading, spacing: Space.s) {
-                    Text("Open Pitaka on your other device and leave its Sync screen showing.")
+                    Text("Open CashSnap on your other device and leave its Sync screen showing.")
                     if needsHelp {
-                        Text("Not showing up? Check that both are on the same Wi-Fi. On each, open Settings > Privacy & Security > Local Network and turn on Pitaka.")
+                        Text("Not showing up? Check that both are on the same Wi-Fi. On each, open Settings > Privacy & Security > Local Network and turn on CashSnap.")
                         #if os(iOS)
-                        if let url = URL(string: UIApplication.openSettingsURLString) { Link("Open Pitaka’s settings", destination: url).foregroundStyle(.tint).frame(minHeight: 44) }
+                        if let url = URL(string: UIApplication.openSettingsURLString) { Link("Open CashSnap’s settings", destination: url).foregroundStyle(.tint).frame(minHeight: 44) }
                         #endif
                     }
                 }
@@ -236,7 +236,7 @@ private struct SyncList: View {
             }
             Toggle("Stay ready to sync", isOn: Binding(get: { sync.staysReady }, set: { sync.staysReady = $0 }))
         } header: { Text("Paired devices").foregroundStyle(AppTheme.muted) } footer: {
-            Text("When on, paired devices can find this \(Platform.deviceKind) whenever Pitaka is open, not only on this screen.").foregroundStyle(AppTheme.muted)
+            Text("When on, paired devices can find this \(Platform.deviceKind) whenever CashSnap is open, not only on this screen.").foregroundStyle(AppTheme.muted)
         }
     }
 }

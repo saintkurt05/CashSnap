@@ -79,10 +79,10 @@ struct BillEditorSheet: View {
             Toggle("Log automatically", isOn: $model.draft.autoLogExpense)
         } footer: {
             if model.draft.autoLogExpense, model.draft.fundingAccount == nil {
-                Text("Choose the account that pays, or Pitaka can’t log this by itself.").foregroundStyle(AppTheme.caution)
+                Text("Choose the account that pays, or CashSnap can’t log this by itself.").foregroundStyle(AppTheme.caution)
             } else {
-                Text(model.draft.autoLogExpense ? "Logged when you open Pitaka on or after the due date. Anything already due is logged when you save."
-                     : "You’ll get a Log now button on the due date. Pitaka only keeps the record. It never pays the bill.").foregroundStyle(AppTheme.muted)
+                Text(model.draft.autoLogExpense ? "Logged when you open CashSnap on or after the due date. Anything already due is logged when you save."
+                     : "You’ll get a Log now button on the due date. CashSnap only keeps the record. It never pays the bill.").foregroundStyle(AppTheme.muted)
             }
         }
     }

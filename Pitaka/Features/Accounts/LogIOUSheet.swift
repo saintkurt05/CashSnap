@@ -106,7 +106,7 @@ struct LogIOUSheet: View {
             Button("Choose from Contacts", systemImage: "person.crop.circle") { isTyping = false; picksContact = true }
             #endif
         } footer: {
-            if !Platform.isMac { Text("Pitaka only sees the contact you choose.").foregroundStyle(AppTheme.muted) }
+            if !Platform.isMac { Text("CashSnap only sees the contact you choose.").foregroundStyle(AppTheme.muted) }
         }
     }
 
@@ -127,7 +127,7 @@ struct LogIOUSheet: View {
                     Text("Goes into this account, but doesn’t count as income.")
                 }
                 if direction == .owedToMe, let account, let amount, entry == nil, amount > account.balance {
-                    Text("More than \(account.name) holds in Pitaka.").foregroundStyle(AppTheme.caution)
+                    Text("More than \(account.name) holds in CashSnap.").foregroundStyle(AppTheme.caution)
                 }
             }
             .foregroundStyle(AppTheme.muted)
