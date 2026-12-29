@@ -312,7 +312,7 @@ private func cash(_ amount: Decimal) -> [SafeToSpendSnapshot.Holding] { [.init(i
         try w.owe("Undated", 500, due: nil)
         try w.repay(try w.owe("Ana", 1_000, due: date(2027, 1, 3, in: local)), 300)
         let forecast = try w.forecast()
-        #expect(forecast.dues == [MoneyForecast.Due(name: "Ana", date: date(2027, 1, 3, in: local), amount: 700)])
+        #expect(forecast.dues == [MoneyForecast.Due(name: "Ana", date: date(2027, 1, 3, in: local), amount: 700, isDebt: true)])
         // 4 days cost 400, which leaves 600 for the 700.
         #expect(forecast.outcome(spending: 100) == .lasts(through: date(2027, 1, 2, in: local), days: 4, stoppedBy: "Ana"))
     }

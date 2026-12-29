@@ -6,6 +6,8 @@ struct MoneyForecast: Equatable, Sendable {
         let name: String
         let date: Date
         let amount: Decimal
+        /// Something you owe a person, not a bill.
+        var isDebt = false
     }
     enum Outcome: Equatable, Sendable {
         /// Enough through this day. `stoppedBy` is the bill or debt that can't be paid the day after, or nil when the money simply runs out.
@@ -57,7 +59,7 @@ extension SafeToSpendCalculator {
         let unpaid = DueBill.unpaid(bills, through: end, rate: rate, now: now, calendar: calendar)
         let debts = SafeToSpendSnapshot.Debt.unpaid(people, now: now, calendar: calendar)
         let dues = unpaid.compactMap { bill in bill.amountInBase.map { MoneyForecast.Due(name: bill.name, date: bill.dueDate, amount: $0) } }
-            + debts.compactMap { debt in debt.dueDate.map { MoneyForecast.Due(name: debt.personName, date: $0, amount: debt.amount) } }
+            + debts.compactMap { debt in debt.dueDate.map { MoneyForecast.Due(name: debt.personName, date: $0, amount: debt.amount, isDebt: true) } }
         let uncounted = unpaid.filter { $0.amountInBase == nil }.map(\.name)
         return MoneyForecast(pool: accounts.postable.filter(\.isSpendable).reduce(0) { $0 + $1.balance } - max(0, buffer), dues: dues,
                              uncounted: Array(Set(uncounted)).sorted(), now: now, calendar: calendar)

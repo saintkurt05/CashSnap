@@ -12,6 +12,7 @@ How each part works. The [README](../README.md) has the overview and the setup.
   - **No fixed payday?** Set Payday to **Not fixed**, then use **Check until** to pick the end of a month or any date. Your money is spread up to that day.
   - **Debts you owe** are subtracted when their pay-back date falls in that stretch or has passed. Debts without a date are only pointed out.
   - **How long will it last?** Enter a daily amount to see the last day your money covers. Each bill and debt is paid on its day, and no new money is assumed. When a stipend arrives, log it and both answers go up.
+  - **Day by day** charts that money going down over the next months, with each bill and debt marked. Drag across it to read any day. The weeks below list what is due and what is left, and point out the one with the most to pay.
 - **Owned or watched:** a coin becomes owned on your first buy and goes back to watched when you sell the last of it. Watched coins never count.
 - **Average buy price leaves out fees**, so fees can be shown separately.
 - **Bills** can't be logged twice for the same period. A bill due on the 31st falls on the last day of shorter months.

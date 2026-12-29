@@ -152,17 +152,9 @@ struct SafeToSpendDetailSheet: View {
 
     // MARK: Check until
 
-    /// Three month ends to compare. A month that is nearly over is skipped.
-    private var monthEnds: [Date] {
-        let calendar = Calendar.current, now = Date.now, thisMonth = PaydaySchedule.endOfMonth(ahead: 0, from: now)
-        let daysLeft = (calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: thisMonth)).day ?? 0) + 1
-        let first = daysLeft >= 7 ? 0 : 1
-        return (first..<first + 3).map { PaydaySchedule.endOfMonth(ahead: $0, from: now) }
-    }
-
     private func checkUntil(_ safe: SafeToSpendSnapshot) -> some View {
         Section {
-            ForEach(monthEnds, id: \.self) { end in
+            ForEach(PaydaySchedule.monthEnds(), id: \.self) { end in
                 monthButton(end, pace: snapshot(for: .flexible(through: end)).dailyPace, isSelected: Calendar.current.isDate(end, inSameDayAs: safe.lastDay))
             }
             DatePicker("Another date", selection: Binding(get: { safe.lastDay }, set: { payday = .flexible(through: $0) }),
@@ -199,6 +191,7 @@ struct SafeToSpendDetailSheet: View {
                 if isHidden { Text("Show balances to see the result.").foregroundStyle(AppTheme.muted) }
                 else { outcomeLabel(forecast.outcome(spending: daily)) }
             }
+            NavigationLink("Day by day") { MoneyTimelineView(close: { dismiss() }) }
         } header: { Text("How long will it last?").foregroundStyle(AppTheme.muted) } footer: {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text("Pays each bill and debt on its day, and counts on nothing new coming in.").foregroundStyle(AppTheme.muted)
