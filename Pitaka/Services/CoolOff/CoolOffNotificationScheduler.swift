@@ -7,7 +7,7 @@ import UserNotifications
 final class CoolOffNotificationScheduler: CoolOffNotificationScheduling {
     static let shared = CoolOffNotificationScheduler()
 
-    private let center: any CoolOffReminderCenter
+    private let center: any ReminderCenter
     private let defaults: UserDefaults
     private let now: () -> Date
     private let calendar: () -> Calendar
@@ -16,7 +16,7 @@ final class CoolOffNotificationScheduler: CoolOffNotificationScheduling {
     private var cancelledAt: [String: Int] = [:]
     private var last: Task<Void, Never>?
 
-    init(center: any CoolOffReminderCenter = UNUserNotificationCenter.current(), defaults: UserDefaults = .standard, now: @escaping () -> Date = { .now },
+    init(center: any ReminderCenter = UNUserNotificationCenter.current(), defaults: UserDefaults = .standard, now: @escaping () -> Date = { .now },
          calendar: @escaping () -> Calendar = CoolOffNotificationScheduler.localCalendar) {
         self.center = center
         self.defaults = defaults
@@ -99,7 +99,7 @@ final class CoolOffNotificationScheduler: CoolOffNotificationScheduling {
         await inTurn { [self] turn in
             guard !isCancelled(reminder.notificationIdentifier, since: turn) else { return }
             let isAllowed = await isAllowed(mayAsk: mayAsk)
-            let pending = await center.pendingReminders(), delivered = await center.deliveredReminders()
+            let pending = await center.pendingReminders(CoolOffReminder.prefix), delivered = await center.deliveredReminders(CoolOffReminder.prefix)
             await place(reminder, pending: pending, delivered: delivered, isAllowed: isAllowed, turn: turn)
         }
     }
@@ -115,7 +115,7 @@ final class CoolOffNotificationScheduler: CoolOffNotificationScheduling {
     func refresh(_ reminders: [CoolOffReminder]) async {
         await inTurn { [self] turn in
             let isAllowed = await isAllowed(mayAsk: false)
-            let pending = await center.pendingReminders(), delivered = await center.deliveredReminders()
+            let pending = await center.pendingReminders(CoolOffReminder.prefix), delivered = await center.deliveredReminders(CoolOffReminder.prefix)
             let wanted = Set(reminders.map(\.notificationIdentifier))
             center.removePending(pending.map(\.identifier).filter { !wanted.contains($0) })
             center.removeDelivered(delivered.map(\.identifier).filter { !wanted.contains($0) })
@@ -145,7 +145,7 @@ final class CoolOffNotificationScheduler: CoolOffNotificationScheduling {
 
     /// A pause that ended before anything was scheduled here gets no reminder: the app is open and already shows it as
     /// ready, and another device may have announced it. That also keeps a delivered reminder from coming back.
-    private func place(_ reminder: CoolOffReminder, pending: [UNNotificationRequest], delivered: [DeliveredCoolOffReminder], isAllowed: Bool, turn: Int) async {
+    private func place(_ reminder: CoolOffReminder, pending: [UNNotificationRequest], delivered: [DeliveredReminder], isAllowed: Bool, turn: Int) async {
         let id = reminder.notificationIdentifier
         guard id.hasPrefix(CoolOffReminder.prefix), !isCancelled(id, since: turn) else { return }
         let isHidden = defaults.bool(forKey: AppLock.storageKey) || defaults.bool(forKey: PrivacyMode.storageKey)
@@ -175,34 +175,34 @@ final class CoolOffNotificationScheduler: CoolOffNotificationScheduling {
     }
 }
 
-/// What the scheduler needs from the notification centre, so tests can decide what happens in between.
+/// What the schedulers need from the notification centre, so tests can decide what happens in between.
 @MainActor
-protocol CoolOffReminderCenter {
+protocol ReminderCenter {
     func authorizationStatus() async -> UNAuthorizationStatus
     func askPermission() async
-    /// Only the cool-off ones, like `deliveredReminders`.
-    func pendingReminders() async -> [UNNotificationRequest]
-    func deliveredReminders() async -> [DeliveredCoolOffReminder]
+    /// Only those whose identifier starts with `prefix`, like `deliveredReminders`.
+    func pendingReminders(_ prefix: String) async -> [UNNotificationRequest]
+    func deliveredReminders(_ prefix: String) async -> [DeliveredReminder]
     func add(_ request: UNNotificationRequest) async throws
     func removePending(_ identifiers: [String])
     func removeDelivered(_ identifiers: [String])
 }
 
-struct DeliveredCoolOffReminder: Sendable {
+struct DeliveredReminder: Sendable {
     let identifier: String
     let date: Date
     let body: String
 }
 
-extension UNUserNotificationCenter: CoolOffReminderCenter {
+extension UNUserNotificationCenter: ReminderCenter {
     func authorizationStatus() async -> UNAuthorizationStatus { await notificationSettings().authorizationStatus }
     func askPermission() async { _ = try? await requestAuthorization(options: [.alert, .sound]) }
-    func pendingReminders() async -> [UNNotificationRequest] {
-        await pendingNotificationRequests().filter { $0.identifier.hasPrefix(CoolOffReminder.prefix) }
+    func pendingReminders(_ prefix: String) async -> [UNNotificationRequest] {
+        await pendingNotificationRequests().filter { $0.identifier.hasPrefix(prefix) }
     }
-    func deliveredReminders() async -> [DeliveredCoolOffReminder] {
-        await deliveredNotifications().filter { $0.request.identifier.hasPrefix(CoolOffReminder.prefix) }
-            .map { DeliveredCoolOffReminder(identifier: $0.request.identifier, date: $0.date, body: $0.request.content.body) }
+    func deliveredReminders(_ prefix: String) async -> [DeliveredReminder] {
+        await deliveredNotifications().filter { $0.request.identifier.hasPrefix(prefix) }
+            .map { DeliveredReminder(identifier: $0.request.identifier, date: $0.date, body: $0.request.content.body) }
     }
     func removePending(_ identifiers: [String]) {
         if !identifiers.isEmpty { removePendingNotificationRequests(withIdentifiers: identifiers) }

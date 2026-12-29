@@ -621,15 +621,15 @@ private final class FakeReminders: CoolOffNotificationScheduling {
 
 /// Stands in for the system's notification centre.
 @MainActor
-private final class FakeCenter: CoolOffReminderCenter {
+private final class FakeCenter: ReminderCenter {
     var status = UNAuthorizationStatus.authorized
     private(set) var timesAsked = 0
     private(set) var pending: [String: UNNotificationRequest] = [:]
 
     func authorizationStatus() async -> UNAuthorizationStatus { status }
     func askPermission() async { timesAsked += 1 }
-    func pendingReminders() async -> [UNNotificationRequest] { Array(pending.values) }
-    func deliveredReminders() async -> [DeliveredCoolOffReminder] { [] }
+    func pendingReminders(_ prefix: String) async -> [UNNotificationRequest] { Array(pending.values) }
+    func deliveredReminders(_ prefix: String) async -> [DeliveredReminder] { [] }
     func add(_ request: UNNotificationRequest) async throws { pending[request.identifier] = request }
     func removePending(_ identifiers: [String]) { identifiers.forEach { pending[$0] = nil } }
     func removeDelivered(_ identifiers: [String]) {}

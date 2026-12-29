@@ -22,6 +22,7 @@ struct SettingsView: View {
                     else { AppearancePicker().pickerStyle(.segmented).labelsHidden() }
                 }
                 privacySection
+                DueReminderSection()
                 netWorthSection
                 pricesSection
                 syncSection
