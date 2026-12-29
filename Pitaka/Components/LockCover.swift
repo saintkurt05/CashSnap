@@ -108,8 +108,9 @@ private struct LockWindow: UIViewRepresentable {
         private func apply() {
             if isCovered, cover == nil, let scene = window?.windowScene {
                 let new = UIWindow(windowScene: scene)
+                // On a cold launch this window hides the main one, so it plays the splash too.
                 new.windowLevel = .alert + 1
-                new.rootViewController = UIHostingController(rootView: LockScreen(lock: lock))
+                new.rootViewController = UIHostingController(rootView: LockScreen(lock: lock).launchSplash())
                 new.accessibilityViewIsModal = true
                 cover = new
             }

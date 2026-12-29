@@ -10,6 +10,7 @@ struct QuickLogSheet: View {
     @State private var isSplitting = false
     @State private var isPausing = false
     @State private var savedCount = 0
+    @State private var newAccount: AccountEdit?
     @FocusState private var isWritingNote: Bool
     @Environment(MarketStore.self) private var market
     @Environment(\.modelContext) private var context
@@ -29,7 +30,7 @@ struct QuickLogSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if isBrainDump { BrainDumpView(model: brainDump) { dismiss() } } else { singleEntry }
+                if accounts.postable.isEmpty { noAccounts } else if isBrainDump { BrainDumpView(model: brainDump) { dismiss() } } else { singleEntry }
             }
             .background(AppTheme.canvas)
             .navigationTitle(isBrainDump ? "Brain dump" : "Log")
@@ -42,7 +43,7 @@ struct QuickLogSheet: View {
                         }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button(isBrainDump ? "One entry" : "Brain dump") { isBrainDump.toggle() }.disabled(brainDump.stage == .reading)
+                    Button(isBrainDump ? "One entry" : "Brain dump") { isBrainDump.toggle() }.disabled(brainDump.stage == .reading || accounts.postable.isEmpty)
                 }
             }
         }
@@ -53,17 +54,30 @@ struct QuickLogSheet: View {
         .sensoryFeedback(.selection, trigger: model.categoryID)
         .sensoryFeedback(.selection, trigger: model.fee)
         .sensoryFeedback(.selection, trigger: isBrainDump)
-        .onAppear {
-            model.prepare(accounts: accounts, history: transactions, assets: assets, fx: market.fx)
-            brainDump.prepare(accounts: accounts, history: transactions)
-        }
+        .onAppear(perform: prepare)
+        .sheet(item: $newAccount) { _ in AddEditAccountSheet() }
         // After a partial save, so the same alert is noticed if it's pasted again.
+        .onChange(of: accounts.postable.map(\.id)) { old, _ in if old.isEmpty { prepare() } }
         .onChange(of: transactions.count) { brainDump.prepare(accounts: accounts, history: transactions) }
         .sheet(isPresented: $isSplitting) { SplitSheet(model: model) }
         .sheet(isPresented: $isPausing) {
             AddCoolOffSheet(title: model.note.trimmed, price: model.amount, categoryID: model.categoryID) { dismiss() }
         }
         .task { await brainDump.warmUp() }
+    }
+
+    private func prepare() {
+        model.prepare(accounts: accounts, history: transactions, assets: assets, fx: market.fx)
+        brainDump.prepare(accounts: accounts, history: transactions)
+    }
+
+    /// Every entry belongs to an account, so without one there is nothing to fill in.
+    private var noAccounts: some View {
+        ContentUnavailableView {
+            Label("No accounts", systemImage: "creditcard")
+        } description: { Text("Add the account your money is in, then log here.") } actions: {
+            Button("Add account", systemImage: "plus") { newAccount = AccountEdit() }.buttonStyle(.borderedProminent).tint(AppTheme.action).foregroundStyle(AppTheme.onAction)
+        }
     }
 
     private var hasInput: Bool { model.hasInput || !brainDump.text.trimmed.isEmpty }

@@ -14,6 +14,29 @@ struct SafeToSpendSnapshot: Equatable, Sendable {
         let badge: BillBadge
         let dueDate: Date
     }
+    /// Something you owe a person and haven't paid back.
+    struct Debt: Equatable, Identifiable, Sendable {
+        let id: UUID
+        let personName: String
+        let title: String
+        /// What is left of it.
+        let amount: Decimal
+        /// Nil when no date was agreed.
+        let dueDate: Date?
+        let isOverdue: Bool
+
+        /// Soonest first, then those without a date.
+        @MainActor
+        static func unpaid(_ people: [DebtPerson], now: Date = .now, calendar: Calendar = .current) -> [Debt] {
+            people.flatMap { person in
+                person.open(.iOwe).filter { $0.remainingAmount > 0 }.map {
+                    Debt(id: $0.id, personName: person.displayName, title: $0.title, amount: $0.remainingAmount, dueDate: $0.promisedDueDate,
+                         isOverdue: $0.daysOverdue(now: now, calendar: calendar) != nil)
+                }
+            }
+            .sorted { ($0.dueDate ?? .distantFuture, $0.personName) < ($1.dueDate ?? .distantFuture, $1.personName) }
+        }
+    }
     enum Status: Equatable, Sendable { case healthy, tight, shortfall }
     /// What the money runs out on.
     enum Shortage: Equatable, Sendable { case bills, buffer, balance }
@@ -26,8 +49,15 @@ struct SafeToSpendSnapshot: Equatable, Sendable {
     let paid: [PaidBill]
     /// Kept untouched. Zero when not used.
     let buffer: Decimal
+    /// The first day not covered: payday, or the day after the one chosen when `isPayday` is false.
     let nextPayday: Date
     let daysUntilPayday: Int
+    var isPayday = true
+    /// Debts to pay back by then, or overdue.
+    var debts: [Debt] = []
+    /// Not subtracted, because nobody knows when they're due.
+    var undatedDebts: [Debt] = []
+    var calendar = Calendar.current
     /// Only imagined, by `simulatePurchase`.
     private(set) var purchase: Decimal = 0
 
@@ -35,7 +65,10 @@ struct SafeToSpendSnapshot: Equatable, Sendable {
     var unpaidBills: Decimal { unpaid.reduce(0) { $0 + ($1.amountInBase ?? 0) } }
     /// Bills left out because there is no exchange rate for them yet.
     var uncounted: [DueBill] { unpaid.filter { $0.amountInBase == nil } }
-    var safePool: Decimal { spendablePool - unpaidBills - buffer }
+    var owed: Decimal { debts.reduce(0) { $0 + $1.amount } }
+    var safePool: Decimal { spendablePool - unpaidBills - owed - buffer }
+    /// The last day covered.
+    var lastDay: Date { calendar.date(byAdding: .day, value: -1, to: nextPayday) ?? nextPayday }
 
     var exactPace: Decimal { max(0, safePool) / Decimal(max(1, daysUntilPayday)) }
     /// Whole units, rounded down: spending this much every day never runs over.
@@ -49,7 +82,7 @@ struct SafeToSpendSnapshot: Equatable, Sendable {
     var shortage: Shortage? {
         if shortfall == 0 { return nil }
         if spendablePool < 0 { return .balance }
-        return spendablePool < unpaidBills ? .bills : .buffer
+        return spendablePool < unpaidBills + owed ? .bills : .buffer
     }
 
     /// The same day if this were bought now. Changes nothing.

@@ -31,7 +31,7 @@ struct AccountActionRequest: Identifiable {
 struct AccountActionSheet: View {
     let request: AccountActionRequest
 
-    private var pocket: Account? { request.account.isContainer ? request.account.sortedPockets.first : request.account }
+    private var pocket: Account? { request.account.isContainer ? request.account.activePockets.first : request.account }
 
     var body: some View {
         switch request.action {
@@ -56,7 +56,7 @@ struct ReconcileSheet: View {
     @AppStorage(ReconcileChecks.storageKey) private var checks = ReconcileChecks()
     @FocusState private var amountIsFocused: Bool
 
-    private var targets: [Account] { account.isContainer ? account.sortedPockets : [account] }
+    private var targets: [Account] { account.isContainer ? account.activePockets : [account] }
     private var amount: Decimal? { Format.parse(amountText) }
 
     var body: some View {

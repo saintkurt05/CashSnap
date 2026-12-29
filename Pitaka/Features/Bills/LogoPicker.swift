@@ -58,14 +58,21 @@ struct LogoPicker: View {
     }
 }
 
-/// A ring and a check mark show the choice, so color is never the only sign.
+/// The ring and the check mark show the choice, so color is never the only sign.
 private struct LogoTile: View {
     let badge: BillBadge
     let isSelected: Bool
 
     var body: some View {
         SubscriptionLogoBadge(badge: badge, side: 44)
-            .padding(5)
+            .selectionRing(isSelected)
+    }
+}
+
+extension View {
+    /// A ring and a check mark, for a square logo that can be chosen.
+    func selectionRing(_ isSelected: Bool) -> some View {
+        padding(5)
             .overlay { if isSelected { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(.tint, lineWidth: 2) } }
             .overlay(alignment: .bottomTrailing) {
                 if isSelected {

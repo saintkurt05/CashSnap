@@ -20,7 +20,7 @@ struct PitakaApp: App {
             .commands { PitakaCommands(navigation: navigation, lock: lock, sync: SyncSetup.shared?.service) }
         Settings { withLedger { MacSettings() } }
         #else
-        WindowGroup { withLedger { RootNavigationView() } }
+        WindowGroup { withLedger { RootNavigationView() }.launchSplash() }
         #endif
     }
 

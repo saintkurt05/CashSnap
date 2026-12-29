@@ -58,11 +58,15 @@ private func date(_ y: Int, _ m: Int, _ day: Int, _ hour: Int = 0) -> Date { cal
     }
 
     @Test func survivesBeingStoredAsText() {
-        for schedule in [PaydaySchedule.kinsenas, .monthly(day: 31), .biweekly(anchor: calendar.startOfDay(for: date(2026, 12, 8)))] {
+        for schedule in [PaydaySchedule.kinsenas, .monthly(day: 31), .biweekly(anchor: calendar.startOfDay(for: date(2026, 12, 8))),
+                         .flexible(through: date(2027, 1, 31)), .flexible(through: date(2028, 2, 29))] {
             #expect(PaydaySchedule(rawValue: schedule.rawValue) == schedule)
         }
         for text in ["", "monthly", "monthly-0", "monthly-32", "biweekly-2026", "weekly-1"] { #expect(PaydaySchedule(rawValue: text) == nil) }
     }
+
+    @Test(arguments: ["flexible", "flexible-", "flexible-soon", "flexible-2027-1", "flexible-2027-1-31-2", "flexible-2027-2-31", "flexible-2027-13-1", "flexible-x-2027-1-31"])
+    func malformedChosenDaysAreRefused(text: String) { #expect(PaydaySchedule(rawValue: text) == nil) }
 }
 
 @MainActor

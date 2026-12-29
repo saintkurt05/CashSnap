@@ -398,7 +398,7 @@ struct SyncMergeEngineTests {
 
 /// Keeps its container alive for as long as its models are in use.
 @MainActor
-private final class SyncDevice {
+final class SyncDevice {
     let engine: SyncMergeEngine
     private let container: ModelContainer
     private let folder = URL.temporaryDirectory.appending(path: "SyncMergeEngineTests-\(UUID().uuidString)")
@@ -427,16 +427,16 @@ private final class SyncDevice {
     }
 
     @discardableResult
-    func spend(_ amount: Decimal, from name: String, note: String = "", reference: String = "") throws -> Row {
+    func spend(_ amount: Decimal, from name: String, note: String = "", reference: String = "") throws -> Pitaka.Transaction {
         try ledger.save(TransactionDraft(type: .expense, amount: amount, account: account(name), note: note, referenceNumber: reference))
     }
-    func edit(_ row: Row, to amount: Decimal) throws {
+    func edit(_ row: Pitaka.Transaction, to amount: Decimal) throws {
         try ledger.save(TransactionDraft(type: row.type, amount: amount, date: row.date, account: row.account, note: row.note), editing: row)
     }
 
     func all<Model: PersistentModel>(_ type: Model.Type) throws -> [Model] { try context.fetch(FetchDescriptor<Model>()) }
     func account(_ name: String) throws -> Account { try #require(try all(Account.self).first { $0.name == name }) }
-    func row(_ amount: Decimal) throws -> Row { try #require(try all(Row.self).first { $0.amount == amount }) }
+    func row(_ amount: Decimal) throws -> Pitaka.Transaction { try #require(try all(Row.self).first { $0.amount == amount }) }
     func balance(_ name: String) throws -> Decimal { try account(name).balance }
     func amounts() throws -> [Decimal] { try all(Row.self).map(\.amount).sorted() }
 

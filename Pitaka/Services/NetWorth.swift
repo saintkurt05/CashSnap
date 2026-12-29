@@ -3,7 +3,7 @@ import Foundation
 /// Everything owned, in the base currency, split into three buckets.
 struct NetWorth: Equatable {
     static let countsOwedKey = "countsOwedToYou"
-    /// Cash, banks and e-wallets, parked pockets included.
+    /// Cash, banks and e-wallets, parked pockets included and archived accounts left out.
     let liquid: Decimal
     /// Nil while there are coins but no exchange rate to convert them.
     let stablecoins: Decimal?
@@ -15,7 +15,7 @@ struct NetWorth: Equatable {
     init(accounts: [Account], coins: CryptoSummary, rate: Decimal?, owedToYou: Decimal = 0) {
         self.owedToYou = owedToYou
         func inBase(_ usd: Decimal) -> Decimal? { usd == 0 ? 0 : rate.map { usd * $0 } }
-        liquid = accounts.filter { !$0.isPocket }.reduce(0) { $0 + $1.balance }
+        liquid = accounts.filter { !$0.isPocket && !$0.isArchived }.reduce(0) { $0 + $1.balance }
         stablecoins = inBase(coins.stablecoinUSD)
         crypto = inBase(coins.cryptoUSD)
     }

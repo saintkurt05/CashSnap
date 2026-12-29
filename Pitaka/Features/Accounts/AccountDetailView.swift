@@ -6,8 +6,19 @@ struct AccountDetailView: View {
     let account: Account
     @State private var removal: Transaction?
     @State private var edit: EntryEdit?
+    @State private var accountEdit: AccountEdit?
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        // Deleted here or by a sync. A deleted record must not be read.
+        if account.modelContext == nil {
+            ContentUnavailableView("This account was deleted", systemImage: "creditcard").onAppear { dismiss() }
+        } else {
+            activity
+        }
+    }
+
+    @ViewBuilder private var activity: some View {
         let rows = account.allTransactions
         GroupedList {
             Group {
@@ -27,6 +38,8 @@ struct AccountDetailView: View {
         .themedScreen()
         .navigationTitle(account.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { Button("Edit") { accountEdit = AccountEdit(account: account) } }
+        .sheet(item: $accountEdit) { AddEditAccountSheet(account: $0.account) }
         .confirmsRemoval(of: $removal)
         .editsEntries($edit)
     }

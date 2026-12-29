@@ -39,16 +39,16 @@ Finish every change with a warning-free build for iOS and macOS, and passing tes
 - Balances are derived from transactions. Never store or overwrite one. Corrections are `adjustment` rows from `LedgerService.reconcile`.
 - Only `LedgerService` creates, edits or deletes transactions, from the UI and from App Intents alike.
 - Every listed entry opens `EntryEditorSheet` with `.tapToEdit`. An edit must keep what the form doesn’t show, such as tags, bill period and market rate; `EntryEditorTests` checks it.
-- `LedgerService.setCardOrder` saves the card order in `Account.sortOrder`. Pickers follow it too.
-- An account with pockets is a container. Post to its pockets, never to it.
+- `LedgerService.setCardOrder` saves the card order in `Account.sortOrder`. Pickers follow it too. An account with pockets is a container. Post to its pockets, never to it. Offer `accounts.postable` in pickers and totals: it leaves out archived accounts.
+- Archive and delete only through `AccountLifecycleService`. A deleted account leaves its name on its entries (`accountNameSnapshot`); show `accountLabel`, not `account?.name`. In sync, deleting an account always wins. A ledger may have no accounts.
 - Coins with `isWatchlistOnly` count as zero in every total.
 - Wrap every balance and coin quantity on screen in `.privacyMasked()`. Put amounts in `ValueRow` or `AdaptiveRow` so hidden bars line up.
 - Totals live in value types: `NetWorth`, `SafeToSpendSnapshot`, `BillTotals`, `LedgerTotals`, `MonthSummary`, `MonthReview`. Screens display them and never add money up themselves.
 - IOUs: only `DebtLedgerService` changes `DebtPerson`, `DebtEntry` and `DebtPayment`, in one save with their row. `LedgerService` calls it so edits and deletes in Activity stay in step.
 - Spending and income totals use `Transaction.ownAmount`, which leaves out `debtPortion`: what others owe of a split bill, or what repaid you. Balances use `amount`.
-- Unpaid IOUs never count in Safe to spend, and in net worth only if Settings says so. A bank message only asks (`DebtMatcher`); it never applies itself.
+- Money owed to you never counts in Safe to spend, and in net worth only if Settings says so. What you owe is subtracted from Safe to spend when due in its stretch or overdue; without a date it is only pointed out. A bank message only asks (`DebtMatcher`); it never applies itself.
 - A paused purchase (`CoolOffItem`) counts nowhere until bought. `CoolOffVaultService` parks, skips and extends it; `LedgerService` marks it bought in one save with its expense, and undecided again if that is deleted. The vault service touches a transaction only to set or clear `coolOffItemID`. Reminders go through `AutoLogNotificationManager`, the one notification delegate.
-- `SafeToSpendCalculator` counts bills due before the next payday, plus overdue ones. Payday (`PaydaySchedule`) and the buffer live in `@AppStorage` as text, never in a model.
+- `SafeToSpendCalculator` subtracts bills and debts due before the next payday, or through the chosen day when payday is `.flexible`, plus overdue ones. Its `forecast` gives a `MoneyForecast`: the last day the money covers at a daily amount, assuming no new money. Payday (`PaydaySchedule`), the buffer and the daily amount live in `@AppStorage` as text, never in a model.
 - Show numbers through `Format`. Don't write currency symbols in code; the base currency comes from `AppDefaults`.
 - A converted figure needs its rate and age visible. Label sample prices as samples. Never show a made-up number when a rate is missing.
 
@@ -98,7 +98,7 @@ Needs a migration (steps are in `Models/PitakaSchema.swift`): renaming, removing
 
 Never rename or reuse enum raw values, or category `id`s. They are in people's databases and backups.
 
-Keep a `ModelContainer` alive as long as its context, in tests too: a context without one crashes. Accounts and coins refuse deletion while entries point to them.
+Keep a `ModelContainer` alive as long as its context, in tests too: a context without one crashes. Accounts and coins refuse deletion while entries point to them, so unlink first. Check `modelContext != nil` before reading a model a sync may have deleted.
 
 ## Sync and Mac
 
@@ -117,7 +117,7 @@ Keep a `ModelContainer` alive as long as its context, in tests too: a context wi
 
 **Change banks or currency:** edit `institutions` and `baseCurrencyCode` in `AppDefaults.swift`. Point each bill's `fundingAccount` at a name that still exists. Name a logo in `logo:`. Pick a card surface with `card:`. Run `SeedTests`, then erase or reinstall the app to load the new seeds.
 
-**Add a logo:** add a trimmed, transparent image set to `Assets.xcassets/Logos`. For an account or starter bill, name it in `logo:`. To offer it in the bill editor, add a `BillLogo` line to `billLogos`. Tests fail if the image is missing.
+**Add a logo:** add a trimmed, transparent image set to `Assets.xcassets/Logos`. For an account or starter bill, name it in `logo:`. To offer it in an editor, add a line to `accountLogos` or `billLogos`. Tests fail if the image is missing.
 
 **Add a card surface:** add a case to `CardStyle` and its colors to `AccountCardTheme`. `CardTests` enforces 4.5:1 contrast. **Add a bill category:** add a case to `BillCategory` in `Models/Enums.swift`, then fill in the switches the compiler flags.
 

@@ -34,9 +34,13 @@ protocol SyncRecord: Codable, Equatable, Sendable {
     var createdAt: Date { get set }
     var updatedAt: Date? { get set }
     var changedBy: String? { get set }
+    /// Lets go of deleted accounts, given as their names by id. Follows from the deletion, so it is no edit of its own.
+    mutating func unlinkAccounts(_ names: [UUID: String])
 }
 
 extension SyncRecord {
+    mutating func unlinkAccounts(_ names: [UUID: String]) {}
+
     /// The content alone, for telling whether two versions really differ.
     var unstamped: Self {
         var copy = self
@@ -44,6 +48,27 @@ extension SyncRecord {
         copy.changedBy = nil
         return copy
     }
+}
+
+extension AccountDTO {
+    /// A pocket added elsewhere while its institution was deleted becomes an account of its own.
+    mutating func unlinkAccounts(_ names: [UUID: String]) { if let parentID, names[parentID] != nil { self.parentID = nil } }
+}
+extension RecurringBillDTO {
+    mutating func unlinkAccounts(_ names: [UUID: String]) { if let fundingAccountID, names[fundingAccountID] != nil { self.fundingAccountID = nil } }
+}
+extension TransactionDTO {
+    /// The entry stays, and keeps the name.
+    mutating func unlinkAccounts(_ names: [UUID: String]) {
+        if let id = accountID, let name = names[id] { (accountID, accountName) = (nil, name) }
+        if let id = destinationAccountID, let name = names[id] { (destinationAccountID, destinationName) = (nil, name) }
+    }
+}
+extension DebtEntryDTO {
+    mutating func unlinkAccounts(_ names: [UUID: String]) { if let fundingAccountID, names[fundingAccountID] != nil { self.fundingAccountID = nil } }
+}
+extension DebtPaymentDTO {
+    mutating func unlinkAccounts(_ names: [UUID: String]) { if let accountID, names[accountID] != nil { self.accountID = nil } }
 }
 
 // Backups and sync share one set of records, so a field can't be in one and missing from the other.

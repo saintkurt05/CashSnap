@@ -21,7 +21,7 @@ import Testing
         let wallet = try ledger.addAccount(name: "\(m) wallet", kind: .eWallet, parent: bank)
         let savings = try ledger.addAccount(name: "\(m) savings", kind: .eWallet, isSpendable: false, parent: bank)
         let old = try ledger.addAccount(name: "\(m) old", kind: .bank)
-        try ledger.setArchived(true, old)
+        try AccountLifecycleService(context: context).archive(old)
 
         try ledger.save(BillDraft(name: "\(m) stream", category: .subscription, amount: d("199.99"), cycle: .monthly, dueDay: 31, startDate: .now.addingTimeInterval(-90 * 86_400),
                                   fundingAccount: wallet, autoLogExpense: true, notes: "\(m) plan", logoAssetName: "\(m)-asset", logoImageData: Data([0, 1, 254, 255]), symbolName: "tv"))
@@ -46,6 +46,9 @@ import Testing
         context.insert(bought); context.insert(skipped)
         skipped.skip()
         try ledger.save(TransactionDraft(type: .expense, amount: 11, account: cash, note: "\(m) shoes", coolOffItemID: bought.id))
+        let gone = try ledger.addAccount(name: "\(m) gone", kind: .bank), goneToo = try ledger.addAccount(name: "\(m) gone too", kind: .bank)
+        try ledger.save(TransactionDraft(type: .transfer, amount: 4, account: gone, destinationAccount: goneToo))
+        for account in [gone, goneToo] { try AccountLifecycleService(context: context).delete(account) }
         let one = try ledger.watch(coinID: "\(m)-one", symbol: "\(m)1", name: "\(m) One", assetClass: .stablecoin)
         let two = try ledger.watch(coinID: "\(m)-two", symbol: "\(m)2", name: "\(m) Two")
         try ledger.save(TransactionDraft(type: .cryptoBuy, amount: 640, account: wallet, asset: one, assetQuantity: d("10.123456789012345678"), feeAmount: d("0.1"), feeCurrency: .token, fxRateUsed: d("64.5"), marketFXRate: 63))

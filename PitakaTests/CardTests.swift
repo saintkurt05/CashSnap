@@ -108,7 +108,7 @@ import UIKit
             let container = try open(), ledger = LedgerService(context: container.mainContext)
             let cards = try ["Cash", "Landbank", "Old", "Maya", "GCash"].map { try ledger.addAccount(name: $0, kind: .cash) }
             let pocket = try ledger.addAccount(name: "Savings", kind: .cash, parent: cards[3])
-            try ledger.setArchived(true, cards[2])
+            try AccountLifecycleService(context: container.mainContext).archive(cards[2])
             try ledger.setCardOrder([cards[0], cards[3], cards[4], cards[1]].map(\.id))
             #expect(pocket.sortOrder == 0)
         }
@@ -124,9 +124,9 @@ import UIKit
         f.context.insert(bill)
         bill.fundingAccount = wallet
         #expect(bill.payableAccount?.id == wallet.id)
-        try f.ledger.setArchived(true, maya)
+        try AccountLifecycleService(context: f.context).archive(maya)
         #expect(bill.payableAccount == nil)
-        try f.ledger.setArchived(false, maya)
+        try AccountLifecycleService(context: f.context).unarchive(maya)
         #expect(bill.payableAccount?.id == wallet.id)
     }
 }

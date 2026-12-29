@@ -13,5 +13,12 @@
 	<string>Unlocks CashSnap so only you can see your balances.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Finds your other device on the same Wi-Fi, so CashSnap can sync the two directly.</string>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>LaunchLogo</string>
+	</dict>
 </dict>
 </plist>

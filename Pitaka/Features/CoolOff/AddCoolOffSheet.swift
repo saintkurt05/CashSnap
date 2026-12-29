@@ -159,17 +159,18 @@ struct CoolOffImpactSection: View {
     @Query(sort: \Account.sortOrder) private var accounts: [Account]
     @Query(sort: \RecurringBill.sortOrder) private var bills: [RecurringBill]
     @Query private var transactions: [Transaction]
+    @Query private var people: [DebtPerson]
 
     var body: some View {
         // Even the days and hours would give away what you spend and earn.
         if isHidden {
             section { Text("Show balances to see what it would change.").foregroundStyle(AppTheme.muted) }
         } else {
-            let impact = impact, days = tenths(impact.runwayDays), hours = tenths(impact.workHours)
+            let safe = safe, impact = impact(safe), days = tenths(impact.runwayDays), hours = tenths(impact.workHours)
             // An empty ledger says nothing about what is safe.
             if !transactions.isEmpty || days != nil || hours != nil {
                 section {
-                    if !transactions.isEmpty { pace(impact) }
+                    if !transactions.isEmpty { pace(impact, safe) }
                     if let days { row("Equals", "≈ \(days == 1 ? "1 day" : "\(Format.quantity(days)) days") of usual spending") }
                     if let hours { row("At your pay", "≈ \(hours == 1 ? "1 hour" : "\(Format.quantity(hours)) hours") of work") }
                 }
@@ -178,9 +179,12 @@ struct CoolOffImpactSection: View {
         }
     }
 
-    private var impact: CoolOffImpactSnapshot {
-        let safe = SafeToSpendCalculator(payday: payday, buffer: DecimalStorage.decode(buffer)).snapshot(accounts: accounts, bills: bills, rate: market.usdRate)
-        return CoolOffImpactCalculator(hourlyRate: DecimalStorage.decode(Optional(hourlyRate)))
+    private var safe: SafeToSpendSnapshot {
+        SafeToSpendCalculator(payday: payday, buffer: DecimalStorage.decode(buffer)).snapshot(accounts: accounts, bills: bills, people: people, rate: market.usdRate)
+    }
+
+    private func impact(_ safe: SafeToSpendSnapshot) -> CoolOffImpactSnapshot {
+        CoolOffImpactCalculator(hourlyRate: DecimalStorage.decode(Optional(hourlyRate)))
             .impact(of: price, safeToSpend: safe, monthlySpending: Runway(transactions, spendable: safe.spendablePool)?.monthlySpending)
     }
 
@@ -188,7 +192,7 @@ struct CoolOffImpactSection: View {
         Section { rows() } header: { Text("If you buy it now").foregroundStyle(AppTheme.muted) }
     }
 
-    @ViewBuilder private func pace(_ impact: CoolOffImpactSnapshot) -> some View {
+    @ViewBuilder private func pace(_ impact: CoolOffImpactSnapshot, _ safe: SafeToSpendSnapshot) -> some View {
         let before = Format.moneyWhole(impact.paceBefore), after = Format.moneyWhole(impact.paceAfter)
         if impact.paceBefore > 0 {
             if impact.paceDrop > 0 {
@@ -199,8 +203,9 @@ struct CoolOffImpactSection: View {
             }
         }
         if impact.shortfallAfter > 0 {
+            let limit = safe.isPayday ? "before payday" : "up to \(safe.lastDay.formatted(.dateTime.month(.abbreviated).day()))"
             // Short by more than the price means it was short already.
-            Label(impact.shortfallAfter >= impact.price ? "You’re already short before payday" : "\(Format.moneyShort(impact.shortfallAfter)) more than is safe before payday",
+            Label(impact.shortfallAfter >= impact.price ? "You’re already short \(limit)" : "\(Format.moneyShort(impact.shortfallAfter)) more than is safe \(limit)",
                   systemImage: "calendar").labelStyle(.compact).font(.subheadline).foregroundStyle(AppTheme.caution).monospacedDigit().rowSeparatorStartsHere()
         }
     }

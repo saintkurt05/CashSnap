@@ -148,10 +148,10 @@ struct PersonDebtDetailView: View {
 
     @ViewBuilder private func timeline(_ entry: DebtEntry) -> some View {
         let isOwed = entry.direction == .owedToMe
-        line(isOwed ? "You lent" : "You borrowed", detail: [DebtText.day(entry.dateLent), place(entry.fundingAccountID)].joined(separator: ", "),
+        line(isOwed ? "You lent" : "You borrowed", detail: [DebtText.day(entry.dateLent), place(entry.fundingAccountID, row: entry.sourceTransactionID)].joined(separator: ", "),
              symbol: isOwed ? "arrow.up.right" : "arrow.down.left", amount: entry.principalAmount)
         ForEach(entry.sortedPayments) { payment in
-            line(isOwed ? "Paid you back" : "You paid back", detail: [DebtText.day(payment.date), place(payment.receivedAccountID), payment.note].compactMap { $0 }.joined(separator: ", "),
+            line(isOwed ? "Paid you back" : "You paid back", detail: [DebtText.day(payment.date), place(payment.receivedAccountID, row: payment.transactionID), payment.note].compactMap { $0 }.joined(separator: ", "),
                  symbol: isOwed ? "arrow.down.left" : "arrow.up.right", amount: payment.amount)
                 .swipeActions(edge: .trailing) { Button("Remove", systemImage: "trash") { question = .remove(payment) }.tint(.red) }
                 .contextMenu { Button("Remove payment", systemImage: "trash", role: .destructive) { question = .remove(payment) } }
@@ -172,7 +172,12 @@ struct PersonDebtDetailView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func place(_ id: UUID?) -> String { accounts.first { $0.id == id }?.name ?? "record only" }
+    /// The row knows the name of an account that was deleted.
+    private func place(_ id: UUID?, row: UUID?) -> String {
+        if let account = accounts.first(where: { $0.id == id }) { return account.name }
+        let source = row.flatMap { row in try? context.fetch(FetchDescriptor<Transaction>(predicate: #Predicate { $0.id == row })).first }
+        return source?.accountLabel ?? "record only"
+    }
 
     // MARK: Questions
 

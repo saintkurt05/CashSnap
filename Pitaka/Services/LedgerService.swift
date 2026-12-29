@@ -15,13 +15,11 @@ enum LedgerError: LocalizedError, Equatable {
     case noDifference
     case correctionIsZero
     case notEditable
-    case accountInUse
     case useAPocket(name: String)
     case cannotHoldPockets(name: String)
     case billAlreadyLogged(name: String)
     case billNeedsAccount(name: String)
     case billNeedsRate(name: String)
-    case accountNotEmpty(balance: Decimal)
     case assetHasTrades(symbol: String)
     case nothingOwed
     case tooMuchPaid(remaining: Decimal)
@@ -52,9 +50,6 @@ enum LedgerError: LocalizedError, Equatable {
         case let .billAlreadyLogged(name): "\(name) is already logged for this period."
         case let .billNeedsAccount(name): "Choose the account that pays for \(name) first."
         case let .billNeedsRate(name): "\(name) is billed in dollars, and there’s no live exchange rate yet. Go online and pull down to update, then try again."
-        case .accountInUse: "This account has transactions or pockets, so it can’t be deleted. Archive it instead."
-        case let .accountNotEmpty(balance):
-            "Move or reconcile the remaining \(Format.money(balance)) before archiving."
         case .nothingOwed: "This is already settled, so there’s nothing left to pay."
         case let .tooMuchPaid(remaining): "Only \(Format.money(remaining)) is left on this. Enter that or less."
         case let .belowPaid(paid): "\(Format.money(paid)) of this was already paid back, so the amount can’t be lower."
@@ -88,6 +83,17 @@ struct TransactionDraft {
     var referenceNumber = ""
     /// The paused purchase this expense buys. Nil in an edit keeps what the row has.
     var coolOffItemID: UUID?
+}
+
+/// Everything the account editor can change.
+struct AccountDraft: Equatable {
+    var name = ""
+    var kind = AccountKind.bank
+    var logoName: String?
+    var cardStyle = CardStyle.slate
+    var isSpendable = true
+    /// Only for a new account. After that, `reconcile` corrects a balance.
+    var openingBalance: Decimal = 0
 }
 
 /// Everything the bill editor can change.
@@ -136,7 +142,7 @@ struct LedgerService {
         if let existing, existing.type == .adjustment || existing.linkID != nil { throw LedgerError.notEditable }
         // Money lent or paid back always has an IOU behind it, so it starts in `DebtLedgerService`.
         if draft.type.isDebt, existing?.debtEntryID == nil { throw LedgerError.notEditable }
-        try validate(draft)
+        try validate(draft, editing: existing)
         if let existing { try debts.checkEdit(of: existing, to: draft) }
         try ensureNotLogged(draft, excluding: existing?.id)
 
@@ -169,7 +175,7 @@ struct LedgerService {
     /// One row without saving, for `DebtLedgerService`, which saves it together with its IOU.
     func write(_ draft: TransactionDraft, to existing: Transaction? = nil, debtEntryID: UUID? = nil) throws -> Transaction {
         guard !draft.type.isCrypto else { throw LedgerError.notEditable }
-        try validate(draft)
+        try validate(draft, editing: existing)
         let row = existing ?? Transaction(type: draft.type, amount: draft.amount)
         if existing == nil { context.insert(row) }
         fill(row, from: draft)
@@ -192,8 +198,8 @@ struct LedgerService {
         }
     }
 
-    /// Undecided again, once the expense that bought it is gone. Two devices can each have logged one: then the other still buys it.
-    private func reopenCoolOff(_ row: Transaction) throws {
+    /// Undecided again, once the expense that bought it is gone. The caller saves. Two devices can each have logged one: then the other still buys it.
+    func reopenCoolOff(_ row: Transaction) throws {
         let id = row.id
         for item in try context.fetch(FetchDescriptor<CoolOffItem>(predicate: #Predicate { $0.linkedTransactionID == id })) {
             let itemID: UUID? = item.id
@@ -230,6 +236,9 @@ struct LedgerService {
         transaction.date = draft.date
         transaction.account = draft.account
         transaction.destinationAccount = draft.type == .transfer ? draft.destinationAccount : nil
+        // Another account takes the place of a deleted one.
+        if draft.account != nil { transaction.accountNameSnapshot = nil }
+        if draft.type != .transfer || draft.destinationAccount != nil { transaction.destinationNameSnapshot = nil }
         transaction.categoryID = draft.categoryID
         transaction.bill = draft.type == .recurringBill ? draft.bill : nil
         transaction.billPeriodKey = draft.type == .recurringBill ? draft.billPeriodKey : nil
@@ -291,6 +300,7 @@ struct LedgerService {
     /// Records the gap between the ledger and the balance shown in the real app or wallet.
     @discardableResult
     func reconcile(_ account: Account, actualBalance: Decimal, note: String = "", date: Date = .now) throws -> Transaction {
+        try requirePresent([account])
         try requirePostable(account)
         let before = account.balance
         let difference = actualBalance - before
@@ -435,13 +445,36 @@ struct LedgerService {
         if let parent, parent.isPocket || (!parent.isContainer && (parent.hasActivity || parent.openingBalance != 0)) {
             throw LedgerError.cannotHoldPockets(name: parent.name)
         }
+        let account = try insertAccount(name: name, kind: parent?.kind ?? kind, isSpendable: isSpendable, openingBalance: openingBalance, parent: parent)
+        try context.commit()
+        return account
+    }
+
+    /// Last in the stack, or among its pockets. The caller saves.
+    private func insertAccount(name: String, kind: AccountKind, isSpendable: Bool, openingBalance: Decimal, parent: Account? = nil) throws -> Account {
         let siblings = try context.fetch(FetchDescriptor<Account>()).filter { $0.parent?.id == parent?.id }
-        let account = Account(name: name.trimmed, kind: parent?.kind ?? kind, isSpendable: isSpendable, openingBalance: openingBalance,
+        let account = Account(name: name.trimmed, kind: kind, isSpendable: isSpendable, openingBalance: openingBalance,
                               sortOrder: (siblings.map(\.sortOrder).max() ?? -1) + 1)
         context.insert(account)
         account.parent = parent
-        try context.commit()
         return account
+    }
+
+    /// Adds an account, or changes how one looks and counts. Its balance only changes through the ledger.
+    @discardableResult
+    func save(_ draft: AccountDraft, editing existing: Account? = nil) throws -> Account {
+        guard !draft.name.trimmed.isEmpty else { throw LedgerError.nameRequired }
+        try requirePresent([existing])
+        return try context.inOneSave {
+            let account = try existing ?? insertAccount(name: draft.name, kind: draft.kind, isSpendable: draft.isSpendable, openingBalance: draft.openingBalance)
+            account.name = draft.name.trimmed
+            account.logoName = draft.logoName
+            account.cardStyle = draft.cardStyle
+            if !account.isContainer { account.isSpendable = draft.isSpendable }
+            // A pocket is always the same kind as its institution.
+            if !account.isPocket { for one in [account] + account.pockets { one.kind = draft.kind } }
+            return account
+        }
     }
 
     /// Whether this money counts in Safe to spend. Balances don't change.
@@ -449,12 +482,6 @@ struct LedgerService {
         try requirePostable(account)
         account.isSpendable = isSpendable
         try saveOrRollBack()
-    }
-
-    func setArchived(_ archived: Bool, _ account: Account) throws {
-        if archived, account.balance != 0 { throw LedgerError.accountNotEmpty(balance: account.balance) }
-        account.isArchived = archived
-        try context.commit()
     }
 
     /// Saves the card stack's order, back to front. Accounts left out, such as archived ones, follow in their old order.
@@ -465,12 +492,6 @@ struct LedgerService {
             account.sortOrder = index
         }
         try saveOrRollBack()
-    }
-
-    func delete(_ account: Account) throws {
-        guard !account.hasActivity, !account.isContainer else { throw LedgerError.accountInUse }
-        context.delete(account)
-        try context.commit()
     }
 
     @discardableResult
@@ -503,7 +524,11 @@ struct LedgerService {
         if models.contains(where: { $0.map { $0.modelContext == nil } ?? false }) { throw LedgerError.changedMeanwhile }
     }
 
-    private func validate(_ draft: TransactionDraft) throws {
+    /// An entry whose account was deleted can still be corrected without choosing another one.
+    private func validate(_ draft: TransactionDraft, editing existing: Transaction? = nil) throws {
+        let isSameType = existing?.type == draft.type
+        let hasSource = draft.account != nil || (isSameType && existing?.accountNameSnapshot != nil)
+        let hasDestination = draft.destinationAccount != nil || (isSameType && existing?.destinationNameSnapshot != nil)
         try requirePresent([draft.account, draft.destinationAccount, draft.asset, draft.bill])
         // A zero-cost buy is allowed: airdrops, gifts, or coins with an unknown cost.
         guard draft.amount > 0 || (draft.type == .cryptoBuy && draft.amount == 0) else {
@@ -515,11 +540,11 @@ struct LedgerService {
 
         switch draft.type {
         case .expense, .income, .fee, .recurringBill, .loanGiven, .loanRepayment, .borrowed, .debtPaid:
-            guard draft.account != nil else { throw LedgerError.accountRequired }
+            guard hasSource else { throw LedgerError.accountRequired }
             if [.income, .loanRepayment, .borrowed].contains(draft.type), fee >= draft.amount { throw LedgerError.feeInvalid }
         case .transfer:
-            guard let from = draft.account, let to = draft.destinationAccount else { throw LedgerError.accountRequired }
-            guard from.id != to.id else { throw LedgerError.sameAccount }
+            guard hasSource, hasDestination else { throw LedgerError.accountRequired }
+            guard draft.account == nil || draft.account?.id != draft.destinationAccount?.id else { throw LedgerError.sameAccount }
         case .cryptoBuy, .cryptoSell:
             guard draft.asset != nil else { throw LedgerError.assetRequired }
             guard let quantity = draft.assetQuantity, quantity > 0 else { throw LedgerError.quantityRequired }

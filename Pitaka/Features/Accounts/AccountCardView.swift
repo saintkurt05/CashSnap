@@ -35,7 +35,7 @@ extension AccountCardContent {
                   // "Cash / Cash" says nothing twice.
                   tag: account.name == account.kind.title ? "On hand" : account.kind.title, logoName: account.displayLogoName,
                   symbolName: account.kind.symbolName, style: account.cardStyle, balance: account.balance,
-                  parts: account.sortedPockets.filter { !$0.isArchived }.map {
+                  parts: account.activePockets.map {
                       Part(id: $0.id.uuidString, name: $0.name, caption: $0.isSpendable ? "Spendable" : "Parked",
                            amount: $0.balance, isHighlighted: $0.isSpendable)
                   },

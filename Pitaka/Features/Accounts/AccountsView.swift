@@ -7,6 +7,7 @@ struct AccountsView: View {
     @Environment(\.modelContext) private var context
     @State private var isReordering = false
     @State private var coin: AssetHolding?
+    @State private var newAccount: AccountEdit?
 
     var body: some View {
         content.onAppear { coin = coin ?? ScreenshotDemo.coin(in: context) }
@@ -29,15 +30,22 @@ struct AccountsView: View {
             ScrollView {
                 VStack(spacing: CardMetrics.groupGap) {
                     AccountCardDeckView(isReordering: $isReordering)
-                    ArchivedAccountsView()
                     if AppDefaults.cryptoEnabled { CoinsSectionView(opened: $coin) }
+                    ArchivedAccountsSection()
                 }
                 .padding(.vertical, Space.s)
             }
             .scrollDisabled(isReordering)
             .themedScreen()
             .navigationTitle("Accounts")
-            .toolbar { PrivacyButton() }
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    PrivacyButton()
+                    // Not a plain plus: that one logs an entry.
+                    Button("Add account", systemImage: "rectangle.badge.plus") { newAccount = AccountEdit() }.help("Add account")
+                }
+            }
+            .sheet(item: $newAccount) { _ in AddEditAccountSheet() }
             .refreshable { await market.refresh(in: context) }
         }
     }
@@ -54,38 +62,6 @@ struct AccountsView: View {
         }
     }
     #endif
-}
-
-/// Archived accounts, so archiving can always be undone. Takes no room when there are none.
-private struct ArchivedAccountsView: View {
-    @Query(filter: #Predicate<Account> { $0.parent == nil && $0.isArchived }, sort: \Account.name) private var accounts: [Account]
-    @Environment(\.modelContext) private var context
-    @State private var errorMessage: String?
-
-    var body: some View {
-        if !accounts.isEmpty {
-            VStack(alignment: .leading, spacing: Space.s) {
-                Text("Archived").font(.headline).foregroundStyle(AppTheme.muted).accessibilityAddTraits(.isHeader)
-                ForEach(accounts) { account in
-                    HStack(spacing: Space.m) {
-                        Text(account.name)
-                        Spacer(minLength: 0)
-                        Button("Restore") { restore(account) }.frame(minHeight: CardMetrics.hitTarget).contentShape(.rect)
-                            .accessibilityLabel("Restore \(account.name)")
-                    }
-                }
-                if let errorMessage { Label(errorMessage, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(AppTheme.caution) }
-            }
-            .padding(Space.l).themedCard().padding(.horizontal, Space.l)
-        }
-    }
-
-    private func restore(_ account: Account) {
-        do {
-            try withAnimation { try LedgerService(context: context).setArchived(false, account) }
-            errorMessage = nil
-        } catch { errorMessage = error.localizedDescription }
-    }
 }
 
 #Preview("Reorder: hold and drag a card") { PreviewContainer { AccountsView() } }

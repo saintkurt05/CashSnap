@@ -11,6 +11,23 @@ extension ModelContext {
     }
 }
 
+extension ModelContext {
+    /// All of a change reaches the disk, or none of it.
+    @MainActor
+    func inOneSave<Value>(_ change: () throws -> Value) throws -> Value {
+        // Whatever was pending isn't part of this, so a failure here must not undo it.
+        if hasChanges { try commit() }
+        do {
+            let value = try change()
+            try commit()
+            return value
+        } catch {
+            rollback()
+            throw error
+        }
+    }
+}
+
 /// Compares each touched record with its saved version. SwiftData also lists a record as changed when another
 /// one only starts pointing to it, and an account must not count as edited each time something is logged.
 @MainActor
@@ -22,6 +39,8 @@ private struct ChangeStamp {
     func mark() throws {
         let saved = ModelContext(context.container)
         var changedAnything = false
+        // Letting go of a deleted account isn't an edit. Counted as one, it would undo a correction made on the other device.
+        let gone = Dictionary(context.deletedModelsArray.compactMap { $0 as? Account }.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
 
         for model in context.insertedModelsArray {
             guard let model = model as? any Stamped else { continue }
@@ -36,9 +55,9 @@ private struct ChangeStamp {
             case let bill as RecurringBill:
                 guard let old = try original(of: bill, in: saved) else { continue }
                 if bill.lastLoggedPeriodKey != old.lastLoggedPeriodKey { bill.periodUpdatedAt = later(than: old.periodUpdatedAt ?? .distantPast); changedAnything = true }
-                if RecurringBill.essence(bill) != RecurringBill.essence(old) { stamp(bill); changedAnything = true }
+                if hasChanged(bill, since: old, gone) { stamp(bill); changedAnything = true }
             case let model as any Stamped:
-                if try hasChanged(model, since: saved) { stamp(model); changedAnything = true }
+                if try hasChanged(model, since: saved, gone) { stamp(model); changedAnything = true }
             default: break
             }
         }
@@ -58,9 +77,15 @@ private struct ChangeStamp {
     /// Now, or just after a version from a device whose clock runs ahead. Otherwise that one would undo this change.
     private func later(than previous: Date) -> Date { max(now, previous + 0.001) }
 
-    private func hasChanged<Model: Stamped>(_ model: Model, since saved: ModelContext) throws -> Bool {
+    private func hasChanged<Model: Stamped>(_ model: Model, since saved: ModelContext, _ gone: [UUID: String]) throws -> Bool {
         guard let old = try original(of: model, in: saved) else { return true }
-        return Model.essence(model) != Model.essence(old)
+        return hasChanged(model, since: old, gone)
+    }
+
+    private func hasChanged<Model: Stamped>(_ model: Model, since old: Model, _ gone: [UUID: String]) -> Bool {
+        var before = Model.essence(old)
+        before.unlinkAccounts(gone)
+        return Model.essence(model) != before
     }
 
     /// Fetched, because `model(for:)` hands back a record that crashes on first use when the store doesn't have it.
@@ -80,7 +105,7 @@ private struct ChangeStamp {
 
 /// A model that syncs.
 protocol Stamped: PersistentModel {
-    associatedtype Record: Equatable
+    associatedtype Record: SyncRecord
     var id: UUID { get }
     var updatedAt: Date { get set }
     var lastModifiedByDeviceID: String { get set }

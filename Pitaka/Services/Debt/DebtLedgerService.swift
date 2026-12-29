@@ -44,7 +44,7 @@ struct DebtLedgerService {
         let rowDraft = TransactionDraft(type: type, amount: draft.amount, date: draft.date, account: draft.account, feeAmount: source?.feeAmount,
                                         note: Self.note(name, reason), tags: source?.tags ?? [], referenceNumber: source?.referenceNumber ?? "")
 
-        return try inOneSave {
+        return try context.inOneSave {
             let entry = existing ?? DebtEntry(direction: draft.direction, principalAmount: draft.amount, reason: reason, dateLent: draft.date)
             if existing == nil { context.insert(entry) }
             if let source, let portion = source.debtPortion {
@@ -53,7 +53,8 @@ struct DebtLedgerService {
                 guard owed <= source.amount else { throw LedgerError.sharesTooLarge(total: source.amount) }
                 source.debtPortion = owed
             } else {
-                if draft.account != nil {
+                // A row whose account was deleted stays, and so does the name on it.
+                if draft.account != nil || source?.accountNameSnapshot != nil {
                     entry.sourceTransactionID = try ledger.write(rowDraft, to: source, debtEntryID: entry.id).id
                 } else if let source {
                     context.delete(source)
@@ -80,7 +81,7 @@ struct DebtLedgerService {
         guard !shares.isEmpty, shares.allSatisfy({ $0.amount > 0 }) else { throw LedgerError.amountRequired }
         let owed = shares.reduce(0) { $0 + $1.amount }
         guard owed <= expense.amount else { throw LedgerError.sharesTooLarge(total: expense.amount) }
-        return try inOneSave {
+        return try context.inOneSave {
             let row = try ledger.write(expense)
             row.debtPortion = owed
             let reason = expense.note.trimmed.isEmpty ? Category.find(expense.categoryID)?.name ?? "" : expense.note.trimmed
@@ -104,7 +105,7 @@ struct DebtLedgerService {
         guard amount > 0 else { throw LedgerError.amountRequired }
         guard !entry.isSettled else { throw LedgerError.nothingOwed }
         guard amount <= entry.remainingAmount else { throw LedgerError.tooMuchPaid(remaining: entry.remainingAmount) }
-        return try inOneSave {
+        return try context.inOneSave {
             let payment = DebtPayment(amount: amount, date: date)
             if let account {
                 let type: TransactionType = entry.direction == .owedToMe ? .loanRepayment : .debtPaid
@@ -125,7 +126,7 @@ struct DebtLedgerService {
         guard row.type == .income, row.debtEntryID == nil else { throw LedgerError.notEditable }
         let open = person.open(.owedToMe)
         guard let first = open.first else { throw LedgerError.nothingOwed }
-        try inOneSave {
+        try context.inOneSave {
             var left = row.amount
             for entry in open where left > 0 {
                 let part = min(left, entry.remainingAmount)
@@ -151,7 +152,7 @@ struct DebtLedgerService {
 
     /// Closes an entry without money moving. `false` opens it again.
     func setForgiven(_ isForgiven: Bool, _ entry: DebtEntry) throws {
-        try inOneSave {
+        try context.inOneSave {
             entry.isForgiven = isForgiven
             refresh(entry)
         }
@@ -162,11 +163,11 @@ struct DebtLedgerService {
         guard entry.payments.isEmpty else { throw LedgerError.debtHasPayments }
         let source = try row(entry.sourceTransactionID)
         guard let source, let portion = source.debtPortion else {
-            if let source { try ledger.delete(source) } else { try inOneSave { context.delete(entry) } }
+            if let source { try ledger.delete(source) } else { try context.inOneSave { context.delete(entry) } }
             return
         }
         let siblings = try entries(from: source).filter { $0.id != entry.id }
-        try inOneSave {
+        try context.inOneSave {
             source.debtPortion = siblings.isEmpty ? nil : portion - entry.principalAmount
             source.debtEntryID = siblings.first?.id
             context.delete(entry)
@@ -182,12 +183,12 @@ struct DebtLedgerService {
     /// Takes a repayment back. One you typed in leaves its account again; one from a bank message goes back to being income.
     func delete(_ payment: DebtPayment) throws {
         guard let row = try row(payment.transactionID) else {
-            try inOneSave { remove([payment]) }
+            try context.inOneSave { remove([payment]) }
             return
         }
         guard !row.referenceNumber.isEmpty, payment.entry?.direction != .iOwe else { return try ledger.delete(row) }
         let shared = try payments(from: row)
-        try inOneSave {
+        try context.inOneSave {
             remove(shared)
             row.type = .income
             row.debtEntryID = nil
@@ -199,7 +200,7 @@ struct DebtLedgerService {
 
     func update(_ person: DebtPerson, name: String, aliases: [String], isSuggested: Bool) throws {
         guard !name.trimmed.isEmpty else { throw LedgerError.nameRequired }
-        try inOneSave {
+        try context.inOneSave {
             person.displayName = name.trimmed
             person.matchAliases = aliases.map(\.trimmed).filter { !$0.isEmpty }
             person.isArchived = !isSuggested
@@ -291,19 +292,5 @@ struct DebtLedgerService {
     private func payments(from row: Transaction) throws -> [DebtPayment] {
         let id: UUID? = row.id
         return try context.fetch(FetchDescriptor<DebtPayment>(predicate: #Predicate { $0.transactionID == id }))
-    }
-
-    /// All of it reaches the disk, or none of it.
-    private func inOneSave<Value>(_ change: () throws -> Value) throws -> Value {
-        // Whatever was pending isn't part of this, so a failure here must not undo it.
-        if context.hasChanges { try context.commit() }
-        do {
-            let value = try change()
-            try context.commit()
-            return value
-        } catch {
-            context.rollback()
-            throw error
-        }
     }
 }

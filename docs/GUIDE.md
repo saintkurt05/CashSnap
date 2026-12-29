@@ -5,21 +5,34 @@ How each part works. The [README](../README.md) has the overview and the setup.
 ## How the money works
 
 - **Balances come from the ledger.** Correcting a balance adds a visible adjustment. History is never overwritten.
-- **Card order:** tap a card to open it, or hold and drag it to another place. The card you drop in front opens. Move up and Move down are under Actions, along with Archive for empty accounts.
+- **Card order:** tap a card to open it, or hold and drag it to another place. The card you drop in front opens. Move up and Move down are under Actions.
 - **Pockets** hold the money; their institution shows the total. Each pocket is marked spendable or not.
 - **Three buckets:** base-currency accounts, US dollar stablecoins, and volatile crypto.
-- **Safe to spend** is what your spendable accounts hold, minus unpaid bills due before your next payday, anything overdue, and an optional buffer. Split over the days left, it becomes a daily pace, rounded down. Tap it to see the sums, choose which accounts count, set your payday (15th and 30th, monthly or every 2 weeks), or try out a purchase.
+- **Safe to spend** is what your spendable accounts hold, minus unpaid bills and debts due before your next payday, anything overdue, and an optional buffer. Split over the days left, it becomes a daily pace, rounded down. Tap it to see the sums, choose which accounts count, set your payday (15th and 30th, monthly or every 2 weeks), or try out a purchase.
+  - **No fixed payday?** Set Payday to **Not fixed**, then use **Check until** to pick the end of a month or any date. Your money is spread up to that day.
+  - **Debts you owe** are subtracted when their pay-back date falls in that stretch or has passed. Debts without a date are only pointed out.
+  - **How long will it last?** Enter a daily amount to see the last day your money covers. Each bill and debt is paid on its day, and no new money is assumed. When a stipend arrives, log it and both answers go up.
 - **Owned or watched:** a coin becomes owned on your first buy and goes back to watched when you sell the last of it. Watched coins never count.
 - **Average buy price leaves out fees**, so fees can be shown separately.
 - **Bills** can't be logged twice for the same period. A bill due on the 31st falls on the last day of shorter months.
 - **Amounts are exact.** `Decimal` everywhere, stored digit for digit.
+
+## Adding, archiving and deleting accounts
+
+Tap the card with a plus at the top of Accounts to add one. Hold a card and let go for its options, or right-click it on the Mac.
+
+- **Archive** hides an account from cards, pickers, safe to spend, runway and net worth. Its history stays. Bring it back from **Archived accounts** at the bottom of the tab.
+- **Delete** asks first, and says how many transactions and bills are linked. Keep the history, and those entries show as "Deleted (Maya)". Or delete the transactions too.
+- **Some entries always stay:** transfers with another account, coin trades and IOUs. Removing them would change your other balances.
+- **Bills paid from it** ask you to select another account.
+- **Deleting reaches your other device** at the next sync, and always wins there. Keep CashSnap on the same version on both.
 
 ## People who owe you
 
 Open **Owed to me** on the Accounts tab. It also has what you owe others, and everything already settled.
 
 - **Lending isn't spending.** The money leaves your account, but your monthly spending stays the same. Being paid back isn't income either.
-- **Not counted until it's paid.** Safe to spend never includes it. Net worth doesn't either, unless you turn that on in Settings.
+- **Not counted until it's paid.** Safe to spend never includes money owed to you. Net worth doesn't either, unless you turn that on in Settings. What you owe others is different: Safe to spend subtracts it.
 - **Record only** keeps track of an older debt without changing a balance.
 - **Split a bill:** log the full amount as an expense, tap **Split with others** and add names. Only your share counts as spending, and everyone else gets an IOU.
 - **Part payments** show what is left. **Write off** closes an IOU without pretending money arrived.
@@ -34,7 +47,7 @@ For something you want but don't need today. Tap **Pause 48h instead** while log
 - **Nothing is spent while it waits.** Balances, safe to spend and spending totals don't change until you log the expense.
 - **When the pause is over** you get one reminder, never between 10 PM and 9 AM. Skip it, wait another day, or log it as an expense. You can also decide earlier.
 - **Skipped items add up** to what you kept. CashSnap can start a transfer to savings for the same amount.
-- **See the cost first:** what is left per day until payday, how many days of usual spending it equals, and hours of work if you enter your hourly pay. That pay stays on the device.
+- **See the cost first:** what is left per day until payday or the day you chose, how many days of usual spending it equals, and hours of work if you enter your hourly pay. That pay stays on the device.
 - **Reminders hide the name and price** while balances are hidden or the app lock is on.
 
 ## Logging and bills

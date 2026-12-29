@@ -25,7 +25,12 @@ struct AccountCardDeckView: View {
     @State private var newOrder: [UUID]?
     @State private var sizes = CardSizes()
     @State private var orderFailed = false
-    @State private var archiveError: String?
+    @State private var errorMessage: String?
+    @State private var edit: AccountEdit?
+    @State private var removal: AccountRemoval?
+    /// The account whose options are showing, after a hold that moved nothing.
+    @State private var options: Account?
+    @State private var didDrag = false
     /// True while a card is held, so the screen can stop scrolling.
     @Binding var isReordering: Bool
     /// For previews: the position of an account whose card is already open.
@@ -40,7 +45,7 @@ struct AccountCardDeckView: View {
         guard let newOrder else { return savedAccounts }
         return savedAccounts.sorted { (newOrder.firstIndex(of: $0.id) ?? .max) < (newOrder.firstIndex(of: $1.id) ?? .max) }
     }
-    private var archiveFailed: Binding<Bool> { Binding(get: { archiveError != nil }, set: { if !$0 { archiveError = nil } }) }
+    private var failed: Binding<Bool> { Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }) }
     private var spacing: CGFloat { overlaps ? 0 : Space.m }
     private var spring: Animation? { reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.80) }
 
@@ -67,14 +72,20 @@ struct AccountCardDeckView: View {
         let accounts = accounts
         return VStack(spacing: overlaps ? CardMetrics.groupGap : Space.m) {
             if accounts.isEmpty {
-                ContentUnavailableView("No accounts", systemImage: "creditcard", description: Text("Accounts you add will show here as cards."))
+                ContentUnavailableView {
+                    Label("No accounts", systemImage: "creditcard")
+                } description: {
+                    Text("Add one to start logging. Each account shows here as a card.")
+                } actions: {
+                    Button("Add account", systemImage: "plus") { edit = AccountEdit() }.buttonStyle(.borderedProminent).tint(AppTheme.action).foregroundStyle(AppTheme.onAction)
+                }
             } else {
                 // Not lazy: every card has to be drawn before the one that covers it.
                 VStack(spacing: Space.m) {
                     VStack(spacing: spacing) {
                         ForEach(Array(accounts.enumerated()), id: \.element.id) { index, account in slot(index, account, of: accounts) }
                     }
-                    .dragsCards(canLift: { accounts.count > 1 && card(at: $0) != nil }, onChange: hold)
+                    .dragsCards(canLift: { card(at: $0) != nil }, onChange: hold)
                     caption(count: accounts.count)
                 }
             }
@@ -86,9 +97,11 @@ struct AccountCardDeckView: View {
         .padding(.horizontal, Space.l)
         .navigationDestination(item: $activity) { AccountDetailView(account: $0) }
         .onAppear { if let index = previewsOpenCard, accounts.indices.contains(index) { openID = accounts[index].id.uuidString } }
-        .alert("Can’t archive this account", isPresented: archiveFailed) {
+        .alert("Nothing was changed", isPresented: failed) {
             Button("OK") {}
-        } message: { Text(archiveError ?? "") }
+        } message: { Text(errorMessage ?? "") }
+        .sheet(item: $edit) { AddEditAccountSheet(account: $0.account) }
+        .confirmsRemoval(of: $removal)
         .sheet(item: $request) { AccountActionSheet(request: $0) }
         .sensoryFeedback(.selection, trigger: openID)
         .sensoryFeedback(.selection, trigger: request?.id) { _, new in new != nil }
@@ -111,7 +124,7 @@ struct AccountCardDeckView: View {
             Label("Couldn’t save the new order. Try again.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(AppTheme.caution)
         } else {
             // VoiceOver has its own hints and actions.
-            Text(count > 1 ? Platform.isMac ? "Click to expand • Drag to reorder" : "Tap to expand • Hold & drag to reorder" : Platform.isMac ? "Click to expand" : "Tap to expand").font(.footnote).foregroundStyle(AppTheme.muted)
+            Text(count > 1 ? Platform.isMac ? "Click to expand • Right-click for options, or drag to reorder" : "Tap to expand • Hold for options, or drag to reorder" : Platform.isMac ? "Click to expand • Right-click for options" : "Tap to expand • Hold for options").font(.footnote).foregroundStyle(AppTheme.muted)
                 .multilineTextAlignment(.center).accessibilityHidden(true)
         }
     }
@@ -133,6 +146,9 @@ struct AccountCardDeckView: View {
             if isOpen, let account { buttons(for: account).transition(.opacity) }
         }
         .clipped()
+        .modifier(CardOptions(name: content.name, isShown: Binding(get: { account != nil && options?.id == account?.id }, set: { if !$0 { options = nil } })) {
+            if let account { manageButtons(for: account) }
+        })
         .background { AccountCardSurface(style: content.style, overhang: isCovered ? CardMetrics.overhang : 0, isLifted: isHeld) }
     }
 
@@ -160,6 +176,7 @@ struct AccountCardDeckView: View {
             guard drag == nil, let index = card(at: y) else { return }
             let accounts = accounts
             holdStart = y
+            didDrag = false
             orderFailed = false
             frozen = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, AccountCardContent(account: $0)) })
             withAnimation(spring) {
@@ -167,8 +184,13 @@ struct AccountCardDeckView: View {
             }
         case .moved:
             drag?.follow(y - holdStart)
+            // A resting finger always trembles a little.
+            if abs(y - holdStart) > 8 { didDrag = true }
             if let drag, drag.nextTarget != drag.target { withAnimation(spring) { self.drag?.moveToNextTarget() } }
-        case .dropped: drop()
+        case .dropped:
+            // Held and let go in place: the card's options, as a long press shows elsewhere.
+            if !didDrag, !Platform.isMac, let id = drag?.id { options = accounts.first { $0.id == id } }
+            drop()
         case .cancelled: withAnimation(spring) { drag = nil }
         }
     }
@@ -235,7 +257,15 @@ struct AccountCardDeckView: View {
         ForEach(AccountAction.allCases) { action in
             Button(action.title, systemImage: action.symbolName) { request = AccountActionRequest(action: action, account: account) }
         }
-        Button("Archive", systemImage: "archivebox") { archive(account) }
+        Section { manageButtons(for: account) }
+    }
+
+    @ViewBuilder private func manageButtons(for account: Account) -> some View {
+        Button("Edit account", systemImage: "pencil") { edit = AccountEdit(account: account) }
+        Button("Archive account", systemImage: "archivebox") { archive(account) }
+        Button("Delete account", systemImage: "trash", role: .destructive) {
+            do { removal = try AccountRemoval(account, in: context) } catch { errorMessage = error.localizedDescription }
+        }
     }
 
     @ViewBuilder private func moveButtons(for account: Account) -> some View {
@@ -244,10 +274,7 @@ struct AccountCardDeckView: View {
     }
 
     private func archive(_ account: Account) {
-        do { try withAnimation(spring) { try LedgerService(context: context).setArchived(true, account) } } catch LedgerError.accountNotEmpty {
-            // No amount here: an alert can't hide it in Privacy Mode.
-            archiveError = "\(account.name) still has a balance. Transfer the money out, or reconcile it to zero, then archive it."
-        } catch { archiveError = error.localizedDescription }
+        do { try withAnimation(spring) { try AccountLifecycleService(context: context).archive(account) } } catch { errorMessage = error.localizedDescription }
     }
 }
 
@@ -256,6 +283,21 @@ struct AccountCardDeckView: View {
     var card: [UUID: CGFloat] = [:]
     /// Without the buttons of an open card.
     var face: [UUID: CGFloat] = [:]
+}
+
+/// The options of one card: right-click on the Mac. On iPhone, holding already lifts the card, so letting go shows them.
+private struct CardOptions<Items: View>: ViewModifier {
+    let name: String
+    @Binding var isShown: Bool
+    @ViewBuilder let items: Items
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.contextMenu { items }
+        #else
+        content.confirmationDialog(name, isPresented: $isShown, titleVisibility: .visible) { items }
+        #endif
+    }
 }
 
 private struct CardButtonLabel: View {

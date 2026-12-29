@@ -217,7 +217,7 @@ private func parse(_ text: String) -> ParsedReceipt? { LandbankMessageParser(cal
     @Test func nothingIsLoggedWhenTheAccountIsUnknownOrGone() throws {
         let f = try Fixture(), processor = try processor(f)
         guard case .unclear = try processor.ingest("You have paid PHP 80.00 to CAFE LUNA. Ref No. 7001234567890") else { Issue.record("Guessed an account"); return }
-        try f.ledger.delete(try f.account("Landbank"))
+        try AccountLifecycleService(context: f.context).delete(try f.account("Landbank"))
         guard case .unclear = try processor.ingest(Sample.email()) else { Issue.record("Used another account"); return }
         #expect(try f.rows().isEmpty)
     }

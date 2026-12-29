@@ -25,10 +25,11 @@ struct SafeToSpendPaceLine: View {
         let pace = "\(Format.moneyWhole(snapshot.dailyPace)) / day"
         // Rounded up, so covering it is always enough.
         let needed = Format.moneyWhole(snapshot.shortfall.rounded(.up))
+        let bills = snapshot.debts.isEmpty ? "bills" : "bills and debts"
         return switch snapshot.shortage {
-        case .bills: (pace, " • \(needed) needed for upcoming bills")
+        case .bills: (pace, " • \(needed) needed for upcoming \(bills)")
         case .buffer: (pace, " • \(needed) short of your buffer")
-        case .balance: (pace, " • \(needed) needed to cover your accounts and bills")
+        case .balance: (pace, " • \(needed) needed to cover your accounts and \(bills)")
         case nil: (pace, " safe to spend • \(daysLeft(snapshot))")
         }
     }

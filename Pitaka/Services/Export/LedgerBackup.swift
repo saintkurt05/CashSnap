@@ -28,8 +28,9 @@ enum BackupError: LocalizedError, Equatable {
 /// Make it optional here and raise `currentVersion`, so older files still open.
 struct LedgerBackup: Codable, Equatable, Sendable {
     static let formatName = "pitaka-backup"
-    /// 2 added IOUs. 3 added when each record last changed. 4 added paused purchases.
-    static let currentVersion = 4
+    /// 2 added IOUs. 3 added when each record last changed. 4 added paused purchases. 5 added the names of deleted
+    /// accounts, and allows a ledger without any.
+    static let currentVersion = 5
 
     var format = formatName
     var version = currentVersion
@@ -131,6 +132,8 @@ struct LedgerBackup: Codable, Equatable, Sendable {
         var debtEntryID: UUID?
         var debtPortion: ExactDecimalString?
         var coolOffItemID: UUID?
+        var accountName: String?
+        var destinationName: String?
         var updatedAt: Date?
         var changedBy: String?
     }
@@ -290,7 +293,8 @@ extension LedgerBackup.TransactionRecord {
                   amount: ExactDecimalString(text: model.amountRaw), feeAmount: exact(model.feeAmountRaw), feeCurrency: model.feeCurrencyRaw,
                   assetQuantity: exact(model.assetQuantityRaw), fxRateUsed: exact(model.fxRateUsedRaw), marketFXRate: exact(model.marketFXRateRaw),
                   previousBalance: exact(model.previousBalanceRaw), reconciledBalance: exact(model.reconciledBalanceRaw), debtEntryID: model.debtEntryID,
-                  debtPortion: exact(model.debtPortionRaw), coolOffItemID: model.coolOffItemID, updatedAt: model.updatedAt, changedBy: model.lastModifiedByDeviceID)
+                  debtPortion: exact(model.debtPortionRaw), coolOffItemID: model.coolOffItemID,
+                  accountName: model.accountNameSnapshot, destinationName: model.destinationNameSnapshot, updatedAt: model.updatedAt, changedBy: model.lastModifiedByDeviceID)
     }
 }
 
@@ -353,7 +357,8 @@ extension LedgerBackup {
 
         guard version >= 1 else { throw BackupError.damaged("its version isn’t valid") }
         guard baseCurrencyCode == AppDefaults.baseCurrencyCode else { throw BackupError.otherCurrency(baseCurrencyCode) }
-        try check(!accounts.isEmpty, "it has no accounts")
+        // Before version 5 the last account couldn't be deleted, so a file without any lost them.
+        try check(!accounts.isEmpty || version >= 5, "it has no accounts")
 
         try check(isUnique(accounts.map(\.id)), "an account appears twice")
         try check(isUnique(bills.map(\.id)), "a bill appears twice")
@@ -591,6 +596,8 @@ extension LedgerBackup {
             row.debtEntryID = record.debtEntryID
             row.debtPortion = record.debtPortion?.value
             row.coolOffItemID = record.coolOffItemID
+            row.accountNameSnapshot = record.accountName
+            row.destinationNameSnapshot = record.destinationName
             row.account = record.accountID.flatMap { accountsByID[$0] }
             row.destinationAccount = record.destinationAccountID.flatMap { accountsByID[$0] }
             row.bill = record.billID.flatMap { billsByID[$0] }

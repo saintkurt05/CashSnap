@@ -72,7 +72,7 @@ import Testing
 
         let f = try Fixture()
         try f.ledger.addAccount(name: "Pocket", kind: .eWallet, parent: try f.account("Maya"))
-        try f.ledger.setArchived(true, try f.account("GCash"))
+        try AccountLifecycleService(context: f.context).archive(try f.account("GCash"))
         #expect(try AccountEntity.postable(in: f.context).map(\.name) == ["Cash", "Pocket", "Landbank"])
         #expect(try AccountEntity.postable(in: f.context, matching: "maya").map(\.name) == ["Pocket"])
     }

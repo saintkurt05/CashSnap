@@ -1,6 +1,6 @@
 import Foundation
 
-/// Spendable money, minus bills due before payday and an optional buffer, spread over the days left.
+/// Spendable money, minus bills and debts due before payday (or through the chosen day) and an optional buffer, spread over the days left.
 struct SafeToSpendCalculator: Sendable {
     /// The buffer's `@AppStorage` key. Stored with `DecimalStorage`.
     static let bufferKey = "safetyBuffer"
@@ -10,15 +10,16 @@ struct SafeToSpendCalculator: Sendable {
     var calendar = Calendar.current
 
     func snapshot(holdings: [SafeToSpendSnapshot.Holding], parked: [SafeToSpendSnapshot.Holding] = [], unpaid: [DueBill] = [],
-                  paid: [SafeToSpendSnapshot.PaidBill] = [], now: Date = .now) -> SafeToSpendSnapshot {
+                  paid: [SafeToSpendSnapshot.PaidBill] = [], debts: [SafeToSpendSnapshot.Debt] = [], now: Date = .now) -> SafeToSpendSnapshot {
         let next = payday.nextPayday(after: now, calendar: calendar)
         return SafeToSpendSnapshot(holdings: holdings, parked: parked, unpaid: unpaid.filter { $0.dueDate < next }, paid: paid, buffer: max(0, buffer),
-                                   nextPayday: next, daysUntilPayday: payday.daysUntilPayday(from: now, calendar: calendar))
+                                   nextPayday: next, daysUntilPayday: payday.daysUntilPayday(from: now, calendar: calendar), isPayday: payday.isPayday,
+                                   debts: debts.filter { $0.dueDate.map { $0 < next } ?? false }, undatedDebts: debts.filter { $0.dueDate == nil }, calendar: calendar)
     }
 
-    /// Reads the ledger. Coins aren't accounts, so they never count.
+    /// Reads the ledger. Coins aren't accounts, so they never count. Of `people`, only what you owe them does.
     @MainActor
-    func snapshot(accounts: [Account], bills: [RecurringBill], rate: Decimal?, now: Date = .now) -> SafeToSpendSnapshot {
+    func snapshot(accounts: [Account], bills: [RecurringBill], people: [DebtPerson] = [], rate: Decimal?, now: Date = .now) -> SafeToSpendSnapshot {
         let postable = accounts.postable
         func holdings(isSpendable: Bool) -> [SafeToSpendSnapshot.Holding] {
             postable.filter { $0.isSpendable == isSpendable }.map { .init(id: $0.id, name: $0.name, balance: $0.balance) }
@@ -33,6 +34,7 @@ struct SafeToSpendCalculator: Sendable {
         }
         return snapshot(holdings: holdings(isSpendable: true), parked: holdings(isSpendable: false),
                         unpaid: DueBill.unpaid(bills, through: lastDay, rate: rate, now: now, calendar: calendar),
-                        paid: paid.sorted { ($0.dueDate, $0.name) < ($1.dueDate, $1.name) }, now: now)
+                        paid: paid.sorted { ($0.dueDate, $0.name) < ($1.dueDate, $1.name) },
+                        debts: SafeToSpendSnapshot.Debt.unpaid(people, now: now, calendar: calendar), now: now)
     }
 }

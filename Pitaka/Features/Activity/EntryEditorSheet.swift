@@ -102,14 +102,14 @@ private struct EntryForm: View {
                     ForEach(model.categories) { Text($0.name).tag(Optional($0.id)) }
                 }
             }
-            account([.income, .loanRepayment, .borrowed].contains(model.fields.type) ? "Goes to" : model.fields.type == .transfer ? "From" : "Paid from", $model.fields.account)
-            if model.fields.type == .transfer { account("To", $model.fields.destination) }
+            account([.income, .loanRepayment, .borrowed].contains(model.fields.type) ? "Goes to" : model.fields.type == .transfer ? "From" : "Paid from", deleted: model.deletedAccount, $model.fields.account)
+            if model.fields.type == .transfer { account("To", deleted: model.deletedDestination, $model.fields.destination) }
         case .trade:
             let isBuy = model.fields.type == .cryptoBuy
             coin("Coin", $model.fields.asset)
             field(isBuy ? "You paid" : "You received", unit: base, \.amount)
             field(isBuy ? "Coins bought" : "Coins sold", unit: model.fields.asset?.symbol ?? "", \.quantity)
-            account(isBuy ? "Paid from" : "Paid into", none: "Not linked", $model.fields.account)
+            account(isBuy ? "Paid from" : "Paid into", none: "Not linked", deleted: model.deletedAccount, $model.fields.account)
         case .conversion:
             coin("From", $model.fields.asset)
             field("You gave", unit: model.fields.asset?.symbol ?? "", \.quantity)
@@ -150,12 +150,12 @@ private struct EntryForm: View {
         .monospacedDigit().foregroundStyle(AppTheme.muted)
     }
 
-    private func account(_ label: String, none: String = "Choose", _ selection: Binding<Account?>) -> some View {
+    private func account(_ label: String, none: String = "Choose", deleted: String? = nil, _ selection: Binding<Account?>) -> some View {
         // An entry may belong to an account that was archived since.
         let postable = accounts.postable
         let choices = postable + (selection.wrappedValue.map { postable.contains($0) ? [] : [$0] } ?? [])
         return Picker(label, selection: selection) {
-            if none != "Choose" || selection.wrappedValue == nil { Text(none).tag(Account?.none) }
+            if none != "Choose" || deleted != nil || selection.wrappedValue == nil { Text(deleted ?? none).tag(Account?.none) }
             ForEach(choices) { Text($0.isArchived ? "\($0.name) (archived)" : $0.name).tag(Optional($0)) }
         }
     }

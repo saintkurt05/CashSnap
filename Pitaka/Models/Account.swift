@@ -62,15 +62,17 @@ final class Account {
     var isContainer: Bool { !pockets.isEmpty }
     var sortedPockets: [Account] { pockets.sorted { $0.sortOrder < $1.sortOrder } }
 
-    /// This account plus its pockets.
+    var activePockets: [Account] { sortedPockets.filter { !$0.isArchived } }
+
+    /// This account plus its pockets, without archived ones.
     var balance: Decimal {
         let out = transactions.reduce(openingBalance) { $0 + $1.sourceAccountDelta }
         let own = incomingTransfers.reduce(out) { $0 + $1.amount }
-        return pockets.reduce(own) { $0 + $1.balance }
+        return pockets.reduce(own) { $1.isArchived ? $0 : $0 + $1.balance }
     }
     /// The part of `balance` you can spend. Pockets decide for themselves.
     var spendableBalance: Decimal {
-        isContainer ? pockets.reduce(0) { $0 + $1.spendableBalance } : (isSpendable ? balance : 0)
+        isContainer ? activePockets.reduce(0) { $0 + $1.spendableBalance } : (isSpendable ? balance : 0)
     }
     /// Every row touching this account or its pockets, newest first, without repeats.
     var allTransactions: [Transaction] {
@@ -88,9 +90,12 @@ final class Account {
 }
 
 extension Sequence<Account> {
+    /// Everything you can spend now. Archived accounts and pockets don't count.
+    var spendableTotal: Decimal { postable.reduce(0) { $1.isSpendable ? $0 + $1.balance : $0 } }
+
     /// Accounts money can be posted to, in card order with pockets under their institution.
     var postable: [Account] {
         filter { !$0.isPocket && !$0.isArchived }.sorted { $0.sortOrder < $1.sortOrder }
-            .flatMap { $0.isContainer ? $0.sortedPockets.filter { !$0.isArchived } : [$0] }
+            .flatMap { $0.isContainer ? $0.activePockets : [$0] }
     }
 }

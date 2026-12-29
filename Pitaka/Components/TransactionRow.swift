@@ -6,19 +6,21 @@ struct TransactionRow: View {
     let transaction: Transaction
     var account: Account?
 
-    private var change: Decimal? {
+    var change: Decimal? {
         if let account { return account.change(from: transaction) }
         // A transfer, or a coin trade with no linked account, didn't change what you hold in accounts.
-        return transaction.type == .transfer || transaction.account == nil ? nil : transaction.sourceAccountDelta
+        return transaction.type == .transfer || transaction.accountLabel == nil ? nil : transaction.sourceAccountDelta
     }
     /// Money arriving from another account had its fee paid there.
     private var fee: Decimal {
         guard let account else { return transaction.feeInBase }
         return transaction.account?.id == account.id || transaction.account?.parent?.id == account.id ? transaction.feeInBase : 0
     }
-    private var detail: String {
+    var detail: String {
         let isNamedInTitle = transaction.type == .transfer || transaction.type == .adjustment
-        return [isNamedInTitle || transaction.account?.id == account?.id ? nil : transaction.account?.name,
+        // Without a list's account, a deleted one would match it: both are nil.
+        let isThisList = account != nil && transaction.account?.id == account?.id
+        return [isNamedInTitle || isThisList ? nil : transaction.accountLabel,
                 transaction.date.formatted(.dateTime.month(.abbreviated).day())].compactMap { $0 }.joined(separator: ", ")
     }
 

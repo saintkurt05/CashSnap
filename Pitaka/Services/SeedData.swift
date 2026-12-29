@@ -1,11 +1,12 @@
 import Foundation
 import SwiftData
 
-/// Turns `AppDefaults` into records when the ledger is empty.
+/// Turns `AppDefaults` into records on first launch.
 @MainActor
 enum SeedData {
     static func installIfNeeded(in context: ModelContext, now: Date = .now) throws {
-        guard try context.fetchCount(FetchDescriptor<Account>()) == 0 else { return }
+        // A ledger with an id was used before. If it has no accounts, the person deleted them, so they must not come back.
+        guard try context.fetchCount(FetchDescriptor<Account>()) == 0, try context.fetchCount(FetchDescriptor<LedgerIdentity>()) == 0 else { return }
 
         var byName: [String: Account] = [:]
         for (index, seed) in AppDefaults.institutions.enumerated() {

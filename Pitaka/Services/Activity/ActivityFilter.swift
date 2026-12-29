@@ -123,7 +123,7 @@ struct ActivityEntry: Sendable {
         let sides = [row.account, row.destinationAccount].compactMap { $0 }
         let accounts = sides + sides.compactMap(\.parent)
         accountIDs = accounts.map(\.id)
-        let words = [row.title, row.note, row.referenceNumber, Category.find(row.categoryID)?.name, row.asset?.name].compactMap { $0 } + accounts.map(\.name) + row.tags
+        let words = [row.title, row.note, row.referenceNumber, Category.find(row.categoryID)?.name, row.asset?.name, row.accountNameSnapshot, row.destinationNameSnapshot].compactMap { $0 } + accounts.map(\.name) + row.tags
         text = Array(Self.folded(words.joined(separator: "\n")).utf8)
         let fee = row.feeInBase
         numbers = Set([abs(row.amount), abs(row.sourceAccountDelta)] + (fee > 0 ? [fee] : [])).map(Self.plain)

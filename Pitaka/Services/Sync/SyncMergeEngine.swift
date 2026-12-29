@@ -361,6 +361,11 @@ private struct Table<Record: SyncRecord> {
     var ids: [UUID] { live.compactMap { all[$0] }.sorted(by: LedgerBackup.oldestFirst).map(\.id) }
     var records: [Record] { live.compactMap { all[$0] }.sorted(by: LedgerBackup.oldestFirst) }
 
+    mutating func unlinkAccounts(_ names: [UUID: String]) {
+        guard !names.isEmpty else { return }
+        for id in all.keys { all[id]?.unlinkAccounts(names) }
+    }
+
     mutating func keep(_ id: UUID?) { if let id, all[id] != nil { live.insert(id) } }
 }
 
@@ -390,6 +395,14 @@ private struct LedgerMerger {
         debts = table { $0.debts ?? [] }
         payments = table { $0.debtPayments ?? [] }
         coolOffs = table { $0.coolOffs ?? [] }
+        // Deleting an account is final. Nothing brings it back: not a later edit, nor something logged there in the meantime.
+        let gone = accounts.all.filter { deletions[$0.key] != nil }.mapValues(\.name)
+        accounts.unlinkAccounts(gone)
+        bills.unlinkAccounts(gone)
+        rows.unlinkAccounts(gone)
+        debts.unlinkAccounts(gone)
+        payments.unlinkAccounts(gone)
+        accounts.live = Set(accounts.all.keys).subtracting(gone.keys)
         onMine = Set(mine.ledger.transactions.map(\.id))
         onTheirs = Set(theirs.ledger.transactions.map(\.id))
     }
@@ -414,12 +427,11 @@ private struct LedgerMerger {
 
     // MARK: Deletions
 
-    /// A deletion wins unless the record was edited later, or something that is still here can't do without it.
+    /// Except for an account's, a deletion wins unless the record was edited later, or something that is still here can't do without it.
     private mutating func findSurvivors() {
         func undeleted<Record: SyncRecord>(_ table: Table<Record>) -> Set<UUID> {
             Set(table.all.values.filter { record in deletions[record.id].map { $0.deletedAt < record.stamp } ?? true }.map(\.id))
         }
-        accounts.live = undeleted(accounts)
         bills.live = undeleted(bills)
         coins.live = undeleted(coins)
         rows.live = undeleted(rows)
@@ -428,15 +440,11 @@ private struct LedgerMerger {
         payments.live = undeleted(payments)
         coolOffs.live = undeleted(coolOffs)
 
-        // Deleting an account only clears it from its bills. One chosen for a bill after that is wanted again.
-        for bill in bills.live.compactMap({ bills.all[$0] }) {
-            if let id = bill.fundingAccountID, let deletion = deletions[id], bill.stamp > deletion.deletedAt { accounts.keep(id) }
-        }
         let halves = Dictionary(grouping: rows.all.values.filter { $0.linkID != nil }, by: \.linkID)
         let repayments = Dictionary(grouping: payments.all.values.filter { $0.transactionID != nil }, by: \.transactionID)
         var count = -1
-        while count != accounts.live.count + coins.live.count + rows.live.count + people.live.count + debts.live.count + payments.live.count {
-            count = accounts.live.count + coins.live.count + rows.live.count + people.live.count + debts.live.count + payments.live.count
+        while count != coins.live.count + rows.live.count + people.live.count + debts.live.count + payments.live.count {
+            count = coins.live.count + rows.live.count + people.live.count + debts.live.count + payments.live.count
             for payment in payments.live.compactMap({ payments.all[$0] }) {
                 debts.keep(payment.debtID)
                 rows.keep(payment.transactionID)
@@ -446,17 +454,13 @@ private struct LedgerMerger {
                 rows.keep(debt.sourceTransactionID)
             }
             for row in rows.live.compactMap({ rows.all[$0] }) {
-                accounts.keep(row.accountID)
-                accounts.keep(row.destinationAccountID)
                 coins.keep(row.coinRecordID)
                 debts.keep(row.debtEntryID)
                 // Half a conversion, or a repayment that repays nothing, would be wrong.
                 if row.linkID != nil { halves[row.linkID]?.forEach { rows.keep($0.id) } }
                 if row.debtEntryID != nil { repayments[row.id]?.forEach { payments.keep($0.id) } }
             }
-            for account in accounts.live.compactMap({ accounts.all[$0] }) { accounts.keep(account.parentID) }
         }
-        for id in bills.live where accounts[bills.all[id]?.fundingAccountID] == nil { bills.all[id]?.fundingAccountID = nil }
     }
 
     /// Payments logged for a deleted bill stay, and keep its name, as in `LedgerService.delete(_: RecurringBill)`.

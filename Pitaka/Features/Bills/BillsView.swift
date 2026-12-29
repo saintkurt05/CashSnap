@@ -111,7 +111,7 @@ private struct BillRow: View {
         // The year only helps when the date could be mistaken for a nearer one.
         let isFar = next.map { $0.timeIntervalSinceNow > 330 * 86_400 } ?? false
         let day = next.map { "Next \($0.formatted(isFar ? .dateTime.month(.abbreviated).day().year() : .dateTime.month(.abbreviated).day()))" }
-        return [day, bill.payableAccount?.name ?? "No account set"].compactMap { $0 }.joined(separator: ", ")
+        return [day, bill.payableAccount?.name ?? "Select account"].compactMap { $0 }.joined(separator: ", ")
     }
 
     var body: some View {

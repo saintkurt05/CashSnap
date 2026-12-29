@@ -48,7 +48,7 @@ import UIKit
     }
 
     @Test func everyConfiguredLogoExists() {
-        for logo in AppDefaults.institutions.compactMap(\.logo) { #expect(UIImage(named: logo) != nil, "Missing \(logo)") }
+        for logo in AppDefaults.institutions.compactMap(\.logo) + AppDefaults.accountLogos.map(\.assetName) { #expect(UIImage(named: logo) != nil, "Missing \(logo)") }
     }
 }
 

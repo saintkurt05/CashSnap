@@ -302,7 +302,7 @@ struct CoolOffVaultTests {
     @Test("With savings as the only account, there is nothing to move from")
     func savingWithOneAccount() throws {
         let home = try Home()
-        try home.ledger.delete(home.account("Wallet"))
+        try AccountLifecycleService(context: home.ledger.context).delete(home.account("Wallet"))
         let model = QuickLogModel(saving: 500)
         try home.prepare(model)
         #expect(model.destination?.name == "Savings" && model.account == nil && model.missing != nil)

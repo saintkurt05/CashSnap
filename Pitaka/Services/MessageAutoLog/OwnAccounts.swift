@@ -30,6 +30,12 @@ struct OwnAccounts {
     func askRepayment(about row: UUID, person: UUID?) { store(person?.uuidString, row.uuidString, in: Self.repaymentKey) }
     static func person(of row: UUID, in raw: String) -> UUID? { destination(of: row, in: raw) }
 
+    /// Deleted accounts leave nothing behind.
+    static func forget(_ ids: Set<UUID>, in defaults: UserDefaults = .standard) {
+        let settings = OwnAccounts(defaults: defaults), known = settings.stored(key)
+        for id in ids where known[id.uuidString] != nil { settings.store(nil, id.uuidString, in: key) }
+    }
+
     func clear() { [Self.key, Self.questionKey, Self.repaymentKey].forEach(defaults.removeObject) }
 
     private func stored(_ key: String) -> [String: String] { Self.decode(defaults.string(forKey: key) ?? "") }

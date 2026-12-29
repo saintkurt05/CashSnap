@@ -127,16 +127,6 @@ struct Fixture {
         #expect(try f.rows().count == 1)
     }
 
-    @Test func accountsWithHistoryCannotBeDeletedOrArchivedWithMoneyIn() throws {
-        let f = try Fixture()
-        let cash = try f.account("Cash"), maya = try f.account("Maya")
-        try f.ledger.save(TransactionDraft(type: .income, amount: 10, account: cash))
-        #expect(throws: LedgerError.accountInUse) { try f.ledger.delete(cash) }
-        #expect(throws: LedgerError.accountNotEmpty(balance: 10)) { try f.ledger.setArchived(true, cash) }
-        try f.ledger.delete(maya)
-        #expect(try f.context.fetchCount(FetchDescriptor<Account>()) == 3)
-    }
-
     @Test func pocketsRollUpAndContainersRefusePostings() throws {
         let f = try Fixture()
         let maya = try f.account("Maya"), cash = try f.account("Cash")
@@ -148,7 +138,6 @@ struct Fixture {
         #expect(maya.balance == 685 && maya.spendableBalance == 485 && savings.balance == 200)
         #expect(throws: LedgerError.useAPocket(name: "Maya")) { try f.ledger.save(TransactionDraft(type: .expense, amount: 1, account: maya)) }
         #expect(throws: LedgerError.useAPocket(name: "Maya")) { try f.ledger.reconcile(maya, actualBalance: 1) }
-        #expect(throws: LedgerError.accountInUse) { try f.ledger.delete(maya) }
         #expect(throws: LedgerError.cannotHoldPockets(name: "Wallet")) { try f.ledger.addAccount(name: "X", kind: .bank, parent: wallet) }
         try f.ledger.save(TransactionDraft(type: .income, amount: 5, account: cash))
         #expect(throws: LedgerError.cannotHoldPockets(name: "Cash")) { try f.ledger.addAccount(name: "X", kind: .bank, parent: cash) }

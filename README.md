@@ -98,7 +98,7 @@ After pairing, it is one tap: **⇧⌘S** on the Mac, or Sync in Settings on the
 - Privacy Mode hides every amount. Lock the app with Face ID or Touch ID.
 
 **Answers before you decide**
-- **Safe to spend:** a daily pace until your next payday, after bills and a buffer. It knows *kinsenas* (15th and 30th), monthly and every 2 weeks.
+- **Safe to spend:** a daily pace after bills, debts and a buffer, until payday (*kinsenas*, monthly, every 2 weeks) or any date you pick. It also tells you how long your money will last.
 - **Survival runway:** how many months your money lasts at your usual spending. It is on the Mac overview.
 - **People who owe me (*pautang*):** split a bill or lend money without it counting as spending.
 - **48-hour cool-off vault:** pause a purchase, sleep on it, then buy or skip.
@@ -160,4 +160,4 @@ By hand, start with [`AppDefaults.swift`](Pitaka/Config/AppDefaults.swift). It l
 
 Code is under the [MIT License](LICENSE).
 
-The logos in `Assets.xcassets/Logos` (Landbank, Maya, GCash, Claude, YouTube, Spotify and iCloud) are trademarks of their owners. They are not covered by the MIT License, and this project isn't affiliated with or endorsed by those companies. To leave them out, delete that folder, the `logo:` values and the `billLogos` lines in `AppDefaults.swift`. The app then shows initials and system icons.
+The logos in `Assets.xcassets/Logos` (Landbank, Maya, GCash, MariBank, GoTyme, Claude, YouTube, Spotify and iCloud) are trademarks of their owners. They are not covered by the MIT License, and this project isn't affiliated with or endorsed by those companies. To leave them out, delete that folder, the `logo:` values and the `billLogos` lines in `AppDefaults.swift`. The app then shows initials and system icons.

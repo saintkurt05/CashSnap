@@ -21,7 +21,8 @@ enum AppDefaults {
     static let transferFeePresets: [Decimal] = [0, 15, 25]
 
     /// When you get paid, until you choose something else under Safe to spend.
-    /// Also `.monthly(day: 31)` for the last day, or `.biweekly(anchor:)` with the date of any payday.
+    /// Also `.monthly(day: 31)` for the last day, `.biweekly(anchor:)` with the date of any payday,
+    /// or `.flexible(through:)` with the day the money must last to, when no payday is fixed.
     static let payday = PaydaySchedule.kinsenas
 
     /// Below this much a day, in the base currency, Safe to spend says money is tight.
@@ -49,8 +50,17 @@ enum AppDefaults {
         ]),
     ]
 
-    /// Other names the brain dump accepts for an account above. Lowercase.
-    static let accountNicknames: [String: [String]] = ["Landbank": ["lbp"], "Maya": ["paymaya"]]
+    /// Offered when adding or editing an account. Add an image set to Assets.xcassets/Logos, then a line here.
+    static let accountLogos: [AccountLogo] = [
+        AccountLogo("logo-landbank", name: "Landbank", kind: .bank, card: .forest),
+        AccountLogo("logo-maya", name: "Maya", kind: .eWallet, card: .obsidian),
+        AccountLogo("logo-gcash", name: "GCash", kind: .eWallet, card: .ocean),
+        AccountLogo("logo-maribank", name: "MariBank", kind: .bank, card: .slate),
+        AccountLogo("logo-gotyme", name: "GoTyme", kind: .bank, card: .ocean),
+    ]
+
+    /// Other names the brain dump accepts for an account with this name. Lowercase.
+    static let accountNicknames: [String: [String]] = ["Landbank": ["lbp"], "Maya": ["paymaya"], "MariBank": ["seabank"], "GoTyme": ["go tyme"]]
 
     // MARK: Coins
 

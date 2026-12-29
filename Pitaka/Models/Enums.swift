@@ -27,6 +27,7 @@ enum AccountKind: String, CaseIterable, Identifiable, Sendable {
 enum CardStyle: String, CaseIterable, Identifiable, Sendable {
     case paper, obsidian, ocean, forest, violet, slate
     var id: String { rawValue }
+    var title: String { rawValue.capitalized }
 }
 
 enum AssetClass: String, CaseIterable, Identifiable, Sendable {

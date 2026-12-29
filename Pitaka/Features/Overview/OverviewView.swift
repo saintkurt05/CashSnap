@@ -21,6 +21,8 @@ struct OverviewView: View {
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isPrivacyModeEnabled) private var isHidden
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Query(sort: \Account.sortOrder) private var accounts: [Account]
     @Query(sort: \AssetHolding.sortOrder) private var assets: [AssetHolding]
     @Query(sort: \RecurringBill.sortOrder) private var bills: [RecurringBill]
@@ -32,6 +34,7 @@ struct OverviewView: View {
     @Query private var coolOffs: [CoolOffItem]
     @AppStorage(PaydaySchedule.storageKey) private var payday = AppDefaults.payday
     @AppStorage(SafeToSpendCalculator.bufferKey) private var buffer = ""
+    @AppStorage(MoneyForecast.dailyAmountKey) private var dailyAmount = ""
     @State private var sheet: Destination?
     @State private var edit: EntryEdit?
 
@@ -119,7 +122,7 @@ struct OverviewView: View {
 
     @ViewBuilder private var runwaySection: some View {
         if !transactions.isEmpty {
-            let runway = Runway(transactions, spendable: accounts.filter { !$0.isPocket }.reduce(0) { $0 + $1.spendableBalance })
+            let runway = Runway(transactions, spendable: accounts.spendableTotal)
             Section {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("Survival runway").font(.subheadline).foregroundStyle(AppTheme.muted)
@@ -241,19 +244,21 @@ struct OverviewView: View {
             Section {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("Start with your balances").font(.headline)
-                    Text("In Accounts, tap a card, then Actions, and choose Reconcile balance. Enter what the account holds today.")
+                    Text(accounts.postable.isEmpty ? "In Accounts, choose Add account for each place your money is in."
+                         : "In Accounts, tap a card, then Actions, and choose Reconcile balance. Enter what the account holds today.")
                         .font(.subheadline).foregroundStyle(AppTheme.muted)
                 }
                 .padding(.vertical, Space.xs)
                 Button("Go to Accounts", action: openAccounts)
             }
         } else {
-            let safe = SafeToSpendCalculator(payday: payday, buffer: DecimalStorage.decode(buffer)).snapshot(accounts: accounts, bills: bills, rate: market.usdRate)
+            let calculator = SafeToSpendCalculator(payday: payday, buffer: DecimalStorage.decode(buffer))
+            let safe = calculator.snapshot(accounts: accounts, bills: bills, people: people, rate: market.usdRate)
             Section {
                 Button { sheet = .safeToSpend } label: {
                     HStack(spacing: Space.s) {
                         VStack(alignment: .leading, spacing: Space.xs) {
-                            Text("Until payday, \(safe.nextPayday.formatted(.dateTime.month(.abbreviated).day()))").font(.subheadline).foregroundStyle(AppTheme.muted)
+                            Text(safe.isPayday ? "Until payday, \(day(safe.nextPayday))" : "Until \(day(safe.lastDay))").font(.subheadline).foregroundStyle(AppTheme.muted)
                             Text(Format.money(safe.safePool)).font(.title2.weight(.semibold)).monospacedDigit()
                                 .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
                                 .animation(.smooth(duration: 0.4), value: safe.safePool)
@@ -273,8 +278,65 @@ struct OverviewView: View {
                 .foregroundStyle(.primary)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Shows how this was worked out")
+                forecastButton(calculator, safe)
             }
         }
+    }
+
+    /// How long the money lasts at the daily amount chosen in the sheet, or the way there.
+    private func forecastButton(_ calculator: SafeToSpendCalculator, _ safe: SafeToSpendSnapshot) -> some View {
+        let daily = DecimalStorage.decode(dailyAmount)
+        return Button { sheet = .safeToSpend } label: {
+            HStack(spacing: Space.s) {
+                if daily > 0 {
+                    let forecast = calculator.forecast(accounts: accounts, bills: bills, people: people, rate: market.usdRate)
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        forecastRow(daily, forecast.outcome(spending: daily))
+                        // Unless the row above already says so.
+                        if !forecast.uncounted.isEmpty, safe.uncounted.isEmpty {
+                            Text("\(forecast.uncounted.formatted(.list(type: .and))) not counted: no exchange rate yet.").foregroundStyle(AppTheme.caution)
+                        }
+                    }
+                } else {
+                    Text("How long will it last?")
+                    Spacer(minLength: 0)
+                }
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(AppTheme.muted).accessibilityHidden(true)
+            }
+            .font(.subheadline)
+            .contentShape(.rect)
+        }
+        .rowButtonStyle()
+        .foregroundStyle(.primary)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(daily > 0 ? "Opens Safe to spend, where you can change the daily amount" : "Opens Safe to spend, where you can enter a daily amount")
+    }
+
+    @ViewBuilder private func forecastRow(_ daily: Decimal, _ outcome: MoneyForecast.Outcome) -> some View {
+        let label = isHidden ? "At your daily amount" : "At \(Format.moneyShort(daily)) a day"
+        let words = switch outcome {
+        case let .lasts(through, _, _): "Lasts until \(day(through))"
+        case .beyond: "Over 2 years"
+        case .notEvenToday: "Not enough"
+        }
+        let color = if case .notEvenToday = outcome { AppTheme.caution } else { AppTheme.ink }
+        // `ValueRow` keeps a value on one line, which is too narrow for these words at the largest sizes.
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(label).foregroundStyle(AppTheme.muted)
+                Text(words).foregroundStyle(color).lineLimit(isHidden ? 1 : nil).privacyMasked()
+            }
+            .monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            ValueRow(label) { Text(words).foregroundStyle(color).privacyMasked() }.foregroundStyle(AppTheme.muted)
+        }
+    }
+
+    /// "Jan 31", with the year once that could mean two different days.
+    private func day(_ date: Date) -> String {
+        let style = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        let nextYear = Calendar.current.date(byAdding: .year, value: 1, to: Calendar.current.startOfDay(for: .now)) ?? .now
+        return date.formatted(date >= nextYear ? style.year() : style)
     }
 
     // MARK: Cool-off vault

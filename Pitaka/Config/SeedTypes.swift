@@ -80,6 +80,22 @@ struct BillLogo: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Offered in the account editor. Choosing one also fills in the name, type and card of a new account.
+struct AccountLogo: Identifiable, Hashable, Sendable {
+    var assetName: String
+    var name: String
+    var kind: AccountKind
+    var card: CardStyle
+    var id: String { assetName }
+
+    init(_ assetName: String, name: String, kind: AccountKind, card: CardStyle) {
+        self.assetName = assetName
+        self.name = name
+        self.kind = kind
+        self.card = card
+    }
+}
+
 struct Category: Identifiable, Hashable, Sendable {
     enum Kind: Sendable { case expense, income }
 

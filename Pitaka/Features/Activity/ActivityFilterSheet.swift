@@ -38,7 +38,7 @@ struct ActivityFilterSheet: View {
                                     ForEach(account.sortedPockets) { Text($0.name).tag(Optional($0.id)) }
                                 }
                             } else {
-                                Text(account.name).tag(Optional(account.id))
+                                Text(account.isArchived ? "\(account.name) (archived)" : account.name).tag(Optional(account.id))
                             }
                         }
                     }

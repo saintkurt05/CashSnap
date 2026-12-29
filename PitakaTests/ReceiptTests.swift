@@ -413,7 +413,7 @@ private enum Sample {
         #expect(model.mode == .transfer && model.destination?.name == "GCash" && model.account == nil && model.missing == "Choose both accounts")
 
         let landbank = try f.account("Landbank")
-        try f.ledger.delete(landbank)
+        try AccountLifecycleService(context: f.context).delete(landbank)
         let without = try self.model(f)
         without.apply(parse("LANDBANK\nBills Payment\nBiller  MERALCO\nAmount  PHP 900.00"))
         #expect(without.account == nil && without.receiptAccountIsMissing && without.missing != nil)

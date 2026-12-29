@@ -36,6 +36,8 @@ final class EntryEditorModel {
         self.row = row
         title = row.title
         previousBalance = row.previousBalance ?? 0
+        deletedAccount = row.account == nil ? row.accountLabel : nil
+        deletedTo = row.destinationAccount == nil ? row.destinationLabel : nil
         var fields = Fields(type: row.type, date: row.date, note: row.note, reference: row.referenceNumber)
         var stored: [KeyPath<Fields, String>: Decimal] = [:]
         func fill(_ path: WritableKeyPath<Fields, String>, _ value: Decimal?) {
@@ -120,6 +122,11 @@ final class EntryEditorModel {
         return path == \.fee && text.trimmed.isEmpty ? 0 : Format.parse(text)
     }
 
+    /// "Deleted (Maya)", when that is where the money was. The entry can stay there or move to another account.
+    let deletedAccount: String?
+    private let deletedTo: String?
+    var deletedDestination: String? { original.type == .transfer ? deletedTo : nil }
+
     var hasChanges: Bool { fields != original }
 
     var canSave: Bool {
@@ -127,8 +134,12 @@ final class EntryEditorModel {
         switch kind {
         case .adjustment: return true
         case .everyday:
-            guard amount > 0, fields.account != nil else { return false }
-            if fields.type == .transfer { return fields.destination != nil && fields.destination != fields.account }
+            let isSameType = fields.type == original.type
+            guard amount > 0, fields.account != nil || (isSameType && deletedAccount != nil) else { return false }
+            if fields.type == .transfer {
+                guard fields.destination != nil || (isSameType && deletedDestination != nil) else { return false }
+                return fields.account == nil || fields.destination != fields.account
+            }
             return fields.categoryID != nil || fields.type == original.type
         case .trade:
             // Zero is a real cost for a buy: airdrops and gifts.

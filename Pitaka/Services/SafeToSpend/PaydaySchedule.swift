@@ -1,6 +1,6 @@
 import Foundation
 
-/// When salary arrives. Pure date maths, in whole days.
+/// When money next arrives, or how long it has to last when nobody knows. Pure date maths, in whole days.
 enum PaydaySchedule: Hashable, Sendable {
     /// The 15th and 30th, as most Philippine employers pay.
     case kinsenas
@@ -8,6 +8,16 @@ enum PaydaySchedule: Hashable, Sendable {
     case monthly(day: Int)
     /// Every 14 days, counted both ways from any one payday.
     case biweekly(anchor: Date)
+    /// No fixed payday, as with a stipend: the money must last through this day. Once it has passed, through the end of the current month.
+    case flexible(through: Date)
+
+    var isPayday: Bool { if case .flexible = self { false } else { true } }
+
+    /// The last day of the month `ahead` months from now. 0 is this month.
+    static func endOfMonth(ahead: Int, from now: Date = .now, calendar: Calendar = .current) -> Date {
+        let calendar = gregorian(calendar), start = calendar.dateInterval(of: .month, for: now)?.start ?? now
+        return calendar.date(byAdding: DateComponents(month: ahead + 1, day: -1), to: start) ?? now
+    }
 
     /// The first payday after today. On payday itself this is already the following one.
     func nextPayday(after now: Date, calendar: Calendar = .current) -> Date { paydays(around: now, calendar).next }
@@ -18,7 +28,9 @@ enum PaydaySchedule: Hashable, Sendable {
     /// Days the money must last, today included. Never less than 1.
     func daysUntilPayday(from now: Date, calendar: Calendar = .current) -> Int {
         let calendar = Self.gregorian(calendar)
-        return max(1, calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: nextPayday(after: now, calendar: calendar)).day ?? 1)
+        // From noon to noon: where clocks change at midnight, a day can start at 1:00.
+        func noon(_ date: Date) -> Date { calendar.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date }
+        return max(1, calendar.dateComponents([.day], from: noon(now), to: noon(nextPayday(after: now, calendar: calendar))).day ?? 1)
     }
 
     private func paydays(around now: Date, _ calendar: Calendar) -> (current: Date, next: Date) {
@@ -27,6 +39,10 @@ enum PaydaySchedule: Hashable, Sendable {
         switch self {
         case .kinsenas: days = [15, 30]
         case let .monthly(day): days = [min(max(day, 1), 31)]
+        case let .flexible(through):
+            let chosen = calendar.startOfDay(for: through)
+            let last = chosen >= today ? chosen : Self.endOfMonth(ahead: 0, from: now, calendar: calendar)
+            return (calendar.dateInterval(of: .month, for: today)?.start ?? today, calendar.date(byAdding: .day, value: 1, to: last).map(calendar.startOfDay) ?? today)
         case let .biweekly(anchor):
             let start = calendar.startOfDay(for: anchor)
             let elapsed = calendar.dateComponents([.day], from: start, to: today).day ?? 0
@@ -52,18 +68,20 @@ enum PaydaySchedule: Hashable, Sendable {
     }
 }
 
-/// Text, so it can live in `@AppStorage`: "kinsenas", "monthly-31" or "biweekly-2026-12-18".
+/// Text, so it can live in `@AppStorage`: "kinsenas", "monthly-31", "biweekly-2026-12-18" or "flexible-2027-01-31".
 extension PaydaySchedule: RawRepresentable {
     static let storageKey = "paydaySchedule"
 
     init?(rawValue: String) {
         let parts = rawValue.split(separator: "-").map(String.init), numbers = parts.dropFirst().compactMap { Int($0) }
+        guard numbers.count == parts.count - 1 else { return nil }
         switch (parts.first, numbers.count) {
         case ("kinsenas", 0): self = .kinsenas
         case ("monthly", 1) where (1...31).contains(numbers[0]): self = .monthly(day: numbers[0])
-        case ("biweekly", 3):
-            guard let anchor = Self.gregorian(.current).date(from: DateComponents(year: numbers[0], month: numbers[1], day: numbers[2])) else { return nil }
-            self = .biweekly(anchor: anchor)
+        case ("biweekly", 3), ("flexible", 3):
+            guard let day = Self.gregorian(.current).date(from: DateComponents(year: numbers[0], month: numbers[1], day: numbers[2])),
+                  Self.text(day) == numbers.map(String.init).joined(separator: "-") else { return nil }
+            self = parts[0] == "flexible" ? .flexible(through: day) : .biweekly(anchor: day)
         default: return nil
         }
     }
@@ -72,9 +90,12 @@ extension PaydaySchedule: RawRepresentable {
         switch self {
         case .kinsenas: return "kinsenas"
         case let .monthly(day): return "monthly-\(day)"
-        case let .biweekly(anchor):
-            let day = Self.gregorian(.current).dateComponents([.year, .month, .day], from: anchor)
-            return "biweekly-\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)"
+        case let .biweekly(anchor): return "biweekly-\(Self.text(anchor))"
+        case let .flexible(through): return "flexible-\(Self.text(through))"
         }
+    }
+    private static func text(_ date: Date) -> String {
+        let day = gregorian(.current).dateComponents([.year, .month, .day], from: date)
+        return "\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)"
     }
 }

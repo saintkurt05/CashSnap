@@ -24,6 +24,9 @@ final class Transaction {
     var debtEntryID: UUID?
     /// The `CoolOffItem` this expense bought.
     var coolOffItemID: UUID? = nil
+    /// Names of accounts this row belonged to that were deleted since.
+    var accountNameSnapshot: String? = nil
+    var destinationNameSnapshot: String? = nil
 
     private(set) var amountRaw: String
     private(set) var feeAmountRaw: String?
@@ -98,6 +101,10 @@ final class Transaction {
 
     // MARK: Derived
 
+    /// The account's name, or "Deleted (Maya)" once it is gone. Nil for a row that never had one.
+    var accountLabel: String? { account?.name ?? accountNameSnapshot.map { "Deleted (\($0))" } }
+    var destinationLabel: String? { destinationAccount?.name ?? destinationNameSnapshot.map { "Deleted (\($0))" } }
+
     /// What counts as spending or income: your own share.
     var ownAmount: Decimal { amount - (debtPortion ?? 0) }
 
@@ -145,7 +152,7 @@ final class Transaction {
             if !note.isEmpty { return note }
             return Category.find(categoryID)?.name ?? type.title
         case .recurringBill: return bill?.name ?? (note.isEmpty ? type.title : note)
-        case .transfer: return "\(account?.name ?? "Account") to \(destinationAccount?.name ?? "account")"
+        case .transfer: return "\(accountLabel ?? "Account") to \(destinationLabel ?? "account")"
         case .cryptoBuy: return "\(linkID == nil ? "Bought" : "Converted to") \(asset?.symbol ?? "crypto")"
         case .cryptoSell: return "\(linkID == nil ? "Sold" : "Converted from") \(asset?.symbol ?? "crypto")"
         // The note names the person, as in "Juan, Samgyup split".
@@ -153,7 +160,7 @@ final class Transaction {
         case .loanRepayment: return note.isEmpty ? type.title : "Paid back by \(note)"
         case .borrowed: return note.isEmpty ? type.title : "Borrowed from \(note)"
         case .debtPaid: return note.isEmpty ? type.title : "Paid back to \(note)"
-        case .adjustment: return "\(account?.name ?? "Account") reconciled"
+        case .adjustment: return "\(accountLabel ?? "Account") reconciled"
         }
     }
 }
