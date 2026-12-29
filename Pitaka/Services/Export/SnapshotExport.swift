@@ -122,7 +122,8 @@ struct SnapshotExport: Equatable, Sendable {
     private var json: String {
         let document = Document(notes: [
             "Spent includes fees and bill payments. Net is income minus spent.",
-            "Transfers and coin trades count only for their fees.",
+            "Transfers, coin trades and money lent or borrowed count only for their fees.",
+            "Of a bill split with others, only the own share counts.",
             "Fixed costs are what active bills cost now, averaged per month.",
             "The savings rate is left out for a month without income.",
         ], currency: currency, months: months, fixedCostsPerMonth: fixedCostsPerMonth)
@@ -176,7 +177,7 @@ struct SnapshotExport: Equatable, Sendable {
     }
 
     private static func lines(_ rows: [Transaction], name: (Transaction) -> String) -> [Line] {
-        Dictionary(grouping: rows, by: name).mapValues { $0.reduce(Decimal(0)) { $0 + $1.amount } }
+        Dictionary(grouping: rows, by: name).mapValues { $0.reduce(Decimal(0)) { $0 + $1.ownAmount } }
             .sorted { ($1.value, $0.key) < ($0.value, $1.key) }
             .map { Line(name: $0.key, amount: text($0.value)) }
     }

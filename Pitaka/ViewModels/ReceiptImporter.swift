@@ -27,6 +27,8 @@ final class ReceiptImporter {
             guard let data = try await load() else { throw ReceiptError.unreadableImage }
             let receipt = try await read(data)
             guard mine == turn else { return nil }
+            // Several payments: checked together in the brain dump, not here.
+            guard receipt.messages.isEmpty else { state = .idle; return receipt }
             guard receipt.confidence != .low else {
                 state = .failed("Couldn’t find one clear amount. Type it in, or try another screenshot.")
                 return nil

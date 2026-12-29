@@ -75,12 +75,12 @@ private struct BadgePlate: View {
         switch source {
         case let .asset(name):
             // Looked up by name, so a Dark variant in the catalog is picked up by itself.
-            let size = LogoArt.fittedSize(of: UIImage(named: name)?.size ?? .zero, side: side)
+            let size = LogoArt.fittedSize(of: PlatformImage(named: name)?.size ?? .zero, side: side)
             Image(name).renderingMode(.original).resizable().scaledToFit().frame(width: size.width, height: size.height)
         case .photo:
             if let art {
                 let size = LogoArt.fittedSize(of: art.image.size, side: side)
-                Image(uiImage: art.image).renderingMode(.original).resizable().scaledToFit().frame(width: size.width, height: size.height)
+                Image(platformImage: art.image).renderingMode(.original).resizable().scaledToFit().frame(width: size.width, height: size.height)
                     .clipShape(.rect(cornerRadius: art.isOpaque ? side * 0.1 : 0))
             }
         }
@@ -96,14 +96,14 @@ extension BillBadge {
     /// `symbolName`, unless this iOS version doesn't have it.
     var drawableSymbolName: String? {
         guard let symbolName else { return nil }
-        if UIImage(systemName: symbolName) != nil { return symbolName }
+        if Platform.hasSymbol(symbolName) { return symbolName }
         var automatic = self
         automatic.chosenSymbolName = Self.automaticSymbol
         return automatic.symbolName
     }
 }
 
-#if DEBUG
+#if DEBUG && os(iOS)
 /// Every kind of badge, for previews.
 struct BadgeGallery: View {
     private static func mark(_ color: UIColor) -> Data? {

@@ -8,6 +8,9 @@ final class Transaction {
     private(set) var typeRaw: String
     var date: Date
     var createdAt: Date
+    /// When this last changed, and on which device. Set by `ModelContext.commit()`, and decides which version sync keeps.
+    var updatedAt: Date = Date()
+    var lastModifiedByDeviceID: String = ""
     var note: String
     var tags: [String]
     var referenceNumber: String
@@ -17,6 +20,10 @@ final class Transaction {
     var billPeriodKey: String?
     /// Shared by the two halves of a coin-to-coin conversion.
     var linkID: UUID?
+    /// The `DebtEntry` this row belongs to, or the first of several.
+    var debtEntryID: UUID?
+    /// The `CoolOffItem` this expense bought.
+    var coolOffItemID: UUID? = nil
 
     private(set) var amountRaw: String
     private(set) var feeAmountRaw: String?
@@ -26,6 +33,7 @@ final class Transaction {
     private(set) var marketFXRateRaw: String?
     private(set) var previousBalanceRaw: String?
     private(set) var reconciledBalanceRaw: String?
+    private(set) var debtPortionRaw: String?
 
     var account: Account?
     var destinationAccount: Account?
@@ -82,8 +90,16 @@ final class Transaction {
         get { DecimalStorage.decode(reconciledBalanceRaw) }
         set { reconciledBalanceRaw = DecimalStorage.encode(newValue) }
     }
+    /// The part of an expense others owe you, or of an income that repaid you. Never spending or income.
+    var debtPortion: Decimal? {
+        get { DecimalStorage.decode(debtPortionRaw) }
+        set { debtPortionRaw = DecimalStorage.encode(newValue) }
+    }
 
     // MARK: Derived
+
+    /// What counts as spending or income: your own share.
+    var ownAmount: Decimal { amount - (debtPortion ?? 0) }
 
     /// Coin price implied by what was paid: amount / rate / quantity.
     var unitPriceUSD: Decimal? {
@@ -109,8 +125,8 @@ final class Transaction {
     /// Effect on `account`. The receiving side of a transfer is handled by `destinationAccount`.
     var sourceAccountDelta: Decimal {
         switch type {
-        case .expense, .transfer, .fee, .recurringBill, .cryptoBuy: -(amount + feeChargedToAccount)
-        case .income, .cryptoSell: amount - feeChargedToAccount
+        case .expense, .transfer, .fee, .recurringBill, .cryptoBuy, .loanGiven, .debtPaid: -(amount + feeChargedToAccount)
+        case .income, .cryptoSell, .loanRepayment, .borrowed: amount - feeChargedToAccount
         case .adjustment: amount
         }
     }
@@ -132,6 +148,11 @@ final class Transaction {
         case .transfer: return "\(account?.name ?? "Account") to \(destinationAccount?.name ?? "account")"
         case .cryptoBuy: return "\(linkID == nil ? "Bought" : "Converted to") \(asset?.symbol ?? "crypto")"
         case .cryptoSell: return "\(linkID == nil ? "Sold" : "Converted from") \(asset?.symbol ?? "crypto")"
+        // The note names the person, as in "Juan, Samgyup split".
+        case .loanGiven: return note.isEmpty ? type.title : "Lent to \(note)"
+        case .loanRepayment: return note.isEmpty ? type.title : "Paid back by \(note)"
+        case .borrowed: return note.isEmpty ? type.title : "Borrowed from \(note)"
+        case .debtPaid: return note.isEmpty ? type.title : "Paid back to \(note)"
         case .adjustment: return "\(account?.name ?? "Account") reconciled"
         }
     }

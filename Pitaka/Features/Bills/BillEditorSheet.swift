@@ -53,6 +53,7 @@ struct BillEditorSheet: View {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { isTyping = false } }
             }
         }
+        .sheetSize()
         .sensoryFeedback(.success, trigger: savedCount)
     }
 

@@ -7,5 +7,5 @@ From the owner's written brief, not an interview.
 - **Feel:** calm, minimal, like an Apple utility. One job per screen, four tabs at most.
 - **Never:** streaks, quests, mascots, badges, newspapers, AI chat, multi-chart dashboards.
 - **Truths:** balances come from the ledger; reconciling is an entry, never an overwrite; watched coins never count toward net worth; every converted figure shows its rate and age.
-- **Platform:** ios (iPhone, iOS 18+). Mode: Operate.
-- **Out of scope:** bank connections, trade execution, sync, multi-user.
+- **Platform:** ios (iPhone, iOS 18+) and macOS 15+, which sync directly over local Wi-Fi. Mode: Operate.
+- **Out of scope:** bank connections, trade execution, cloud sync, multi-user.

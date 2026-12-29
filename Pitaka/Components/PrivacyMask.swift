@@ -7,8 +7,25 @@ extension EnvironmentValues {
     @Entry var amountEdge = HorizontalAlignment.leading
 }
 
+@MainActor
 enum PrivacyMode {
-    static let storageKey = "isPrivacyModeEnabled"
+    nonisolated static let storageKey = "isPrivacyModeEnabled"
+
+    private static var isAsking = false
+
+    /// Hiding is instant. On the Mac, whose screen others can often see, showing takes Touch ID or the password.
+    static func set(_ isOn: Bool, authenticator: any Authenticating = DeviceAuthenticator(), defaults: UserDefaults = AppConfiguration.defaults) async {
+        if !isOn, Platform.isMac {
+            guard !isAsking else { return }
+            isAsking = true
+            defer { isAsking = false }
+            switch await authenticator.authenticate(reason: "show your balances") {
+            case .success, .noPasscode: break
+            case .cancelled, .failed: return
+            }
+        }
+        defaults.set(isOn, forKey: storageKey)
+    }
 }
 
 /// Swaps an amount for a bar. The text keeps its space, so nothing moves, and the bar has a
@@ -51,7 +68,7 @@ struct PrivacyButton: View {
     @AppStorage(PrivacyMode.storageKey) private var isPrivate = false
 
     var body: some View {
-        Button(isPrivate ? "Show balances" : "Hide balances", systemImage: isPrivate ? "eye.slash" : "eye") { isPrivate.toggle() }
+        Button(isPrivate ? "Show balances" : "Hide balances", systemImage: isPrivate ? "eye.slash" : "eye") { Task { await PrivacyMode.set(!isPrivate) } }
             .contentTransition(.symbolEffect(.replace))
             .sensoryFeedback(.selection, trigger: isPrivate)
     }

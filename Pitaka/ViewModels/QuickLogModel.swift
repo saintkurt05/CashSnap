@@ -10,6 +10,12 @@ final class QuickLogModel {
         var id: String { rawValue }
         static var available: [Mode] { AppDefaults.cryptoEnabled ? allCases : allCases.filter { $0 != .crypto } }
     }
+    struct SplitPerson: Identifiable, Equatable {
+        let id = UUID()
+        var name: String
+        /// Empty means an even share.
+        var amountText = ""
+    }
     /// What the number pad is typing into.
     enum Field: Hashable {
         case amount, fee, quantity, rate
@@ -41,21 +47,53 @@ final class QuickLogModel {
     var note = ""
     var referenceNumber = ""
     var errorMessage: String?
+    /// People sharing this expense. Empty when it is all yours.
+    var split: [SplitPerson] = []
     /// The receipt this entry was filled from. Text only.
     private(set) var receipt: ParsedReceipt?
+    /// The paused purchase this expense buys.
+    private var coolOffItemID: UUID?
+    /// The row written by the last save.
+    private(set) var saved: Transaction?
 
     private var choseAccount = false
+    /// The transfer goes to money left alone, such as a savings pocket.
+    private var savesMoney = false
     private var accounts: [Account] = []
     /// Newest first.
     private var history: [Transaction] = []
     private var fx: FXQuote?
     private let locale: Locale
+    private let own: OwnAccounts
 
-    init(mode: Mode = .expense, account: Account? = nil, locale: Locale = .current) {
+    init(mode: Mode = .expense, account: Account? = nil, locale: Locale = .current, own: OwnAccounts = OwnAccounts()) {
+        self.own = own
         self.mode = mode
         self.account = account
         choseAccount = account != nil
         self.locale = locale
+    }
+
+    /// An expense for something that waited out its pause.
+    convenience init(buying item: CoolOffItem, locale: Locale = .current) {
+        self.init(locale: locale)
+        coolOffItemID = item.id
+        note = item.title
+        categoryID = AppDefaults.categories.contains { $0.id == item.categoryRaw && $0.kind == .expense } ? item.categoryRaw : nil
+        fill(item.estimatedPricePHP)
+    }
+
+    /// A transfer that sets aside money you decided not to spend.
+    convenience init(saving amount: Decimal, locale: Locale = .current) {
+        self.init(mode: .transfer, locale: locale)
+        savesMoney = true
+        fill(amount)
+    }
+
+    private func fill(_ amount: Decimal) {
+        typed[.amount] = editable(amount, cents: true)
+        // The real price may differ, so the first key replaces it.
+        replacesNextKey = true
     }
 
     /// Fills in the defaults once the ledger is at hand.
@@ -116,7 +154,18 @@ final class QuickLogModel {
     private func applyDefaults() {
         let type = transactionType
         if !choseAccount { account = AccountSuggestion.account(for: type, categoryID: categoryID, history: history, accounts: accounts) }
+        if mode == .transfer, savesMoney, destination == nil { chooseSavings() }
         if mode == .transfer, destination == nil { destination = lastDestination }
+    }
+
+    /// The savings account used last, or the first one. It must never be both ends of the transfer.
+    private func chooseSavings() {
+        // Someone may count their savings as spendable. A card that is owed on is never savings.
+        func isSavings(_ account: Account) -> Bool { account.balance >= 0 && (!account.isSpendable || account.name.localizedCaseInsensitiveContains("saving")) }
+        let last = history.lazy.filter { $0.type == .transfer }.compactMap { self.usable($0.destinationAccount) }.first(where: isSavings)
+        guard let savings = last ?? accounts.postable.first(where: { isSavings($0) && !$0.isSpendable }) ?? accounts.postable.first(where: isSavings) else { return }
+        destination = savings
+        if !choseAccount, account.map({ isSavings($0) }) ?? true { account = accounts.postable.first { $0.isSpendable && !isSavings($0) } }
     }
 
     /// Where money from this account went last time.
@@ -136,7 +185,7 @@ final class QuickLogModel {
         case "income": .income
         case "transfer" where receipt.cashIn != nil: .transfer
         // Otherwise only a transfer when it went to an account kept here. Money sent to someone else is spending.
-        case "transfer" where account(of: receipt.destination) != nil: .transfer
+        case "transfer" where receiptDestination != nil && ownership != .someoneElse: .transfer
         default: .expense
         }
         categoryID = nil
@@ -152,6 +201,9 @@ final class QuickLogModel {
             if note.trimmed.isEmpty { note = name }
             // Paid them before? Then it's probably the same category.
             categoryID = history.first { $0.type == transactionType && $0.note.caseInsensitiveCompare(name) == .orderedSame }?.categoryID
+            // Otherwise a shop the brain dump knows, such as Jollibee.
+            let known = RuleExpenseParser.category(title: name, type: mode == .income ? "income" : "expense", context: BrainDumpContext(places: []))
+            if categoryID == nil, mode != .transfer, known.isKnown { categoryID = known.id }
         }
         applyReceiptAccounts()
     }
@@ -177,11 +229,19 @@ final class QuickLogModel {
         return account == nil && account(of: provider) == nil
     }
 
+    /// The account here that the receipt's money may have gone to.
+    var receiptDestination: Account? { account(of: receipt?.destination) }
+
+    /// Whether that was really yours, going by the numbers and names saved in Settings.
+    var ownership: OwnAccounts.Verdict {
+        guard let receipt, let receiptDestination else { return .unknown }
+        return OwnAccounts.verdict(on: receipt, identifiers: own.identifiers(for: receiptDestination))
+    }
+
     /// An entry that already has this reference number.
     var loggedBefore: Transaction? {
-        func plain(_ text: String) -> String { text.filter { $0.isLetter || $0.isNumber }.uppercased() }
-        let reference = plain(referenceNumber)
-        return reference.isEmpty ? nil : history.first { plain($0.referenceNumber) == reference }
+        let reference = PaymentReference.canonical(referenceNumber)
+        return reference.isEmpty ? nil : history.first { PaymentReference.canonical($0.referenceNumber) == reference }
     }
 
     private func applyReceiptAccounts() {
@@ -281,7 +341,18 @@ final class QuickLogModel {
     }
     /// Everyday spending has no fee to fill in, unless a receipt shows one.
     var takesFee: Bool { mode == .transfer || mode == .crypto || (mode == .expense && (receipt?.fee ?? 0) > 0) }
+    /// Something typed in to buy, that could still wait. A receipt means it was paid already.
+    var canPause: Bool { mode == .expense && amount > 0 && receipt == nil && split.isEmpty && coolOffItemID == nil }
     var hasInput: Bool { amount > 0 || value(.quantity) > 0 || !note.trimmed.isEmpty }
+
+    /// What each person without an amount of their own pays, you included. Rounded down, so odd centavos are yours.
+    var evenShare: Decimal {
+        let typed = split.compactMap { Format.parse($0.amountText) }
+        let left = typed.reduce(amount) { $0 - $1 }, parts = Decimal(split.count - typed.count + 1)
+        return max(0, (left / parts).rounded(.down, digits: 2))
+    }
+    var shares: [DebtShare] { mode == .expense ? split.map { DebtShare(name: $0.name, amount: Format.parse($0.amountText) ?? evenShare) } : [] }
+    var ownShare: Decimal { amount - shares.reduce(0) { $0 + $1.amount } }
 
     /// What is still missing, for the button. Nil when ready to save.
     var missing: String? {
@@ -290,6 +361,7 @@ final class QuickLogModel {
         case .expense, .income:
             if categoryID == nil { return "Choose a category" }
             if account == nil { return "Choose an account" }
+            if ownShare < 0 || shares.contains(where: { $0.amount <= 0 }) { return "Check the split" }
         case .transfer:
             if account == nil || destination == nil { return "Choose both accounts" }
         case .crypto:
@@ -310,12 +382,14 @@ final class QuickLogModel {
         guard missing == nil else { return false }
         do {
             if mode == .crypto, let asset {
-                try ledger.save(TransactionDraft(type: transactionType, amount: amount, date: date, account: account, asset: asset,
+                saved = try ledger.save(TransactionDraft(type: transactionType, amount: amount, date: date, account: account, asset: asset,
                                                  assetQuantity: value(.quantity), feeAmount: feeAmount, fxRateUsed: value(.rate),
                                                  marketFXRate: fx?.publishedRate, note: note, referenceNumber: referenceNumber))
             } else {
-                try ledger.save(TransactionDraft(type: transactionType, amount: amount, date: date, account: account, destinationAccount: destination,
-                                                 categoryID: categoryID, feeAmount: feeAmount, note: note, referenceNumber: referenceNumber))
+                let draft = TransactionDraft(type: transactionType, amount: amount, date: date, account: account, destinationAccount: destination,
+                                             categoryID: categoryID, feeAmount: feeAmount, note: note, referenceNumber: referenceNumber,
+                                             coolOffItemID: mode == .expense ? coolOffItemID : nil)
+                saved = shares.isEmpty ? try ledger.save(draft) : try DebtLedgerService(context: ledger.context).split(draft, shares: shares)
             }
             return true
         } catch {

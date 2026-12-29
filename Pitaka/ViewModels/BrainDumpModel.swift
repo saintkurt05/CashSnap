@@ -13,6 +13,7 @@ final class BrainDumpModel {
     private(set) var unparsed: [String] = []
     var message: String?
 
+    private var isWaiting = false
     private let router: BrainDumpRouter
     private var accounts: [Account] = []
     /// Newest first.
@@ -47,6 +48,19 @@ final class BrainDumpModel {
         stage = .review
     }
 
+    /// Messages found in a screenshot. The screen reads them as soon as it appears.
+    func open(_ messages: [String]) {
+        text = ([text.trimmed].filter { !$0.isEmpty } + messages).joined(separator: "\n\n")
+        backToText()
+        isWaiting = true
+    }
+
+    func readIfWaiting() async {
+        guard isWaiting else { return }
+        isWaiting = false
+        await read()
+    }
+
     func backToText() { stage = .writing; message = nil }
 
     private func context() -> BrainDumpContext {
@@ -54,7 +68,9 @@ final class BrainDumpModel {
         var claimed: Set<UUID> = []
         let places = accounts.sorted { $0.isSpendable && !$1.isSpendable }.map { account in
             let parent = account.parent.flatMap { claimed.insert($0.id).inserted ? $0.name : nil }
-            return BrainDumpContext.Place(name: account.name, aliases: [parent].compactMap { $0 }, isCash: account.kind == .cash)
+            let names = [account.name, parent].compactMap { $0 }
+            return BrainDumpContext.Place(name: account.name, aliases: names.dropFirst() + names.flatMap { AppDefaults.accountNicknames[$0] ?? [] }, isCash: account.kind == .cash,
+                                          identifiers: OwnAccounts().identifiers(for: account))
         }
         var remembered: [String: String] = [:]
         for row in history where !row.note.isEmpty && remembered[row.note.lowercased()] == nil { remembered[row.note.lowercased()] = row.categoryID }
@@ -107,7 +123,8 @@ final class BrainDumpModel {
 
     private func isRepeated(_ draft: ExpenseDraft) -> Bool {
         guard let reference = draft.referenceNumber, !reference.isEmpty else { return false }
-        return history.contains { $0.referenceNumber == reference } || drafts.contains { $0.id != draft.id && $0.referenceNumber == reference }
+        func isSame(_ other: String?) -> Bool { PaymentReference.canonical(other ?? "") == PaymentReference.canonical(reference) }
+        return history.contains { isSame($0.referenceNumber) } || drafts.contains { $0.id != draft.id && isSame($0.referenceNumber) }
     }
 
     var canSave: Bool { !drafts.isEmpty && drafts.allSatisfy { problem($0) == nil } }

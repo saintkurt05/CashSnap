@@ -51,3 +51,35 @@ import UIKit
         for logo in AppDefaults.institutions.compactMap(\.logo) { #expect(UIImage(named: logo) != nil, "Missing \(logo)") }
     }
 }
+
+/// The README promises these figures, and no one checks them again on another day.
+@MainActor
+@Suite struct ScreenshotDemoTests {
+    @Test(arguments: ["2026-12-29", "2027-01-01", "2027-01-15", "2027-01-30", "2027-02-28", "2027-03-01", "2027-05-31", "2028-02-29"])
+    func showsTheSameFiguresEveryDay(day: String) throws {
+        // The figures are for the accounts this app ships with.
+        guard AppDefaults.baseCurrencyCode == "PHP", AppDefaults.cryptoEnabled else { return }
+        let container = try AppStore.makeContainer(inMemory: true), context = container.mainContext
+        let suite = "ScreenshotDemoTests-\(day)", settings = try #require(UserDefaults(suiteName: suite))
+        defer { settings.removePersistentDomain(forName: suite) }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        for time in ["00:05", "13:00"] {
+            let now = try #require(formatter.date(from: "\(day) \(time)"))
+            try SeedData.eraseEverything(in: context)
+            try ScreenshotDemo.install(in: context, settings: settings, now: now)
+
+            let accounts = try context.fetch(FetchDescriptor<Account>()), rows = try context.fetch(FetchDescriptor<Pitaka.Transaction>())
+            let buffer = DecimalStorage.decode(settings.string(forKey: SafeToSpendCalculator.bufferKey) ?? "")
+            let safe = SafeToSpendCalculator(payday: AppDefaults.payday, buffer: buffer)
+                .snapshot(accounts: accounts, bills: try context.fetch(FetchDescriptor<RecurringBill>()), rate: MockCryptoPriceService.sampleRate, now: now)
+            #expect(safe.dailyPace == ScreenshotDemo.dailyPace && buffer > 0)
+            let runway = try #require(Runway(rows, spendable: safe.spendablePool, now: now))
+            #expect(runway.monthlySpending == ScreenshotDemo.monthlySpending && runway.months == Decimal(string: "5.4"))
+            #expect(rows.allSatisfy { $0.date <= now })
+            #expect(try Set(context.fetch(FetchDescriptor<AssetHolding>()).map(\.symbol)) == ["USDT", "BTC", "ETH", "SOL"])
+            #expect(try context.fetchCount(FetchDescriptor<DebtEntry>()) == 2 && context.fetchCount(FetchDescriptor<CoolOffItem>()) == 1)
+        }
+    }
+}

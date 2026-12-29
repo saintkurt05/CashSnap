@@ -117,10 +117,14 @@ final class Clock: @unchecked Sendable {
 
 private struct SlowPrices: CryptoPriceService {
     let base = MockCryptoPriceService()
-    func quotes(for ids: [String]) async throws -> [CoinQuote] {
+    func quotes(for ids: [String]) async throws -> [CoinMarketSnapshot] {
         try await Task.sleep(for: .milliseconds(50))
         return try await base.quotes(for: ids)
     }
     func usdRate() async throws -> FXQuote { try await base.usdRate() }
     func search(_ query: String) async throws -> [CoinSummary] { try await base.search(query) }
+    func series(for id: String, over timeframe: ChartTimeframe) async throws -> ChartSeries { try await base.series(for: id, over: timeframe) }
+    func savedSeries(for id: String, over timeframe: ChartTimeframe) async -> ChartSeries? { nil }
+    func savedQuotes() async -> [CoinMarketSnapshot] { [] }
+    func forgetSaved() async {}
 }

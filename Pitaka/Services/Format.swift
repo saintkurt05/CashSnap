@@ -13,6 +13,10 @@ enum Format {
     static func moneyWhole(_ value: Decimal) -> String {
         value.formatted(.currency(code: AppDefaults.baseCurrencyCode).presentation(.narrow).precision(.fractionLength(0)))
     }
+    /// Without cents when there are none: "₱600", "₱600.50".
+    static func moneyShort(_ value: Decimal) -> String {
+        editable(value).contains { !$0.isNumber } ? money(value) : moneyWhole(value)
+    }
     static func moneySigned(_ value: Decimal) -> String {
         value.formatted(.currency(code: AppDefaults.baseCurrencyCode).presentation(.narrow).precision(.fractionLength(2)).sign(strategy: .always(showZero: false)))
     }
@@ -20,13 +24,19 @@ enum Format {
     static func amount(_ value: Decimal, code: String) -> String {
         value.formatted(.currency(code: code).presentation(.narrow).precision(.fractionLength(2)))
     }
-    static func usd(_ value: Decimal) -> String {
-        // Sub-dollar coins need more than two decimals to mean anything.
-        let digits = abs(value) > 0 && abs(value) < 1 ? 2...6 : 2...2
-        return value.formatted(.currency(code: "USD").presentation(.narrow).precision(.fractionLength(digits)))
-    }
+    static func usd(_ value: Decimal) -> String { price(value, code: "USD") }
     static func usdSigned(_ value: Decimal) -> String {
         value.formatted(.currency(code: "USD").presentation(.narrow).precision(.fractionLength(2)).sign(strategy: .always(showZero: false)))
+    }
+    /// A coin price in any currency. Give `digits` to line prices up; without it, prices under one get more.
+    static func price(_ value: Decimal, code: String, digits: Int? = nil, isSigned: Bool = false) -> String {
+        let range = digits.map { $0...$0 } ?? (abs(value) > 0 && abs(value) < 1 ? 2...6 : 2...2)
+        return value.formatted(.currency(code: code).presentation(.narrow).precision(.fractionLength(range))
+            .sign(strategy: isSigned ? .always(showZero: false) : .automatic))
+    }
+    /// 1.01T, 15.4B. For market sizes, where the exact figure means nothing.
+    static func compact(_ value: Decimal, code: String) -> String {
+        value.formatted(.currency(code: code).presentation(.narrow).notation(.compactName).precision(.significantDigits(1...4)))
     }
     static func quantity(_ value: Decimal) -> String {
         value.formatted(.number.precision(.fractionLength(0...8)))

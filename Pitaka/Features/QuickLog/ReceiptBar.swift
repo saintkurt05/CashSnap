@@ -5,14 +5,17 @@ import SwiftUI
 /// Fills the logging sheet from a receipt screenshot: paste it, or pick it from Photos.
 struct ReceiptBar: View {
     let model: QuickLogModel
+    let openMessages: ([String]) -> Void
     @State private var importer: ReceiptImporter
     @State private var picked: PhotosPickerItem?
     @State private var pasted: PastedReceipt?
+    @State private var choosesFile = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(model: QuickLogModel, importer: ReceiptImporter = ReceiptImporter()) {
+    init(model: QuickLogModel, importer: ReceiptImporter = ReceiptImporter(), openMessages: @escaping ([String]) -> Void) {
         self.model = model
+        self.openMessages = openMessages
         _importer = State(initialValue: importer)
     }
 
@@ -48,6 +51,12 @@ struct ReceiptBar: View {
             case .idle, .reading: break
             }
         }
+        #if os(macOS)
+        .dropDestination(for: PastedReceipt.self) { items, _ in
+            pasted = items.first
+            return !items.isEmpty
+        }
+        #endif
         // Tasks tied to the view, so closing the sheet stops the reading.
         .task(id: pasted) {
             guard let receipt = pasted else { return }
@@ -64,12 +73,21 @@ struct ReceiptBar: View {
     }
 
     private func read(_ load: () async throws -> Data?) async {
-        if let receipt = await importer.run(load) { model.apply(receipt) }
+        guard let receipt = await importer.run(load) else { return }
+        if receipt.messages.isEmpty { model.apply(receipt) } else { openMessages(receipt.messages) }
     }
 
     // MARK: Parts
 
     @ViewBuilder private var sources: some View {
+        #if os(macOS)
+        Button("Import file", systemImage: "doc.badge.plus") { choosesFile = true }.labelStyle(.titleAndIcon).buttonBorderShape(.capsule)
+            .help("Read a receipt from a picture or PDF")
+            .fileImporter(isPresented: $choosesFile, allowedContentTypes: [.image, .pdf]) { result in
+                // An empty picture reads as one that can't be opened, and says so.
+                pasted = (try? result.get()).map(PastedReceipt.init(contentsOf:)) ?? PastedReceipt(data: Data())
+            }
+        #endif
         // The system's own button reads the clipboard without asking each time, and dims when it holds no image.
         PasteButton(payloadType: PastedReceipt.self) { items in Task { @MainActor in pasted = items.first } }
             .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).tint(AppTheme.action)
@@ -85,7 +103,7 @@ struct ReceiptBar: View {
     @ViewBuilder private var status: some View {
         switch importer.state {
         case .idle:
-            Text("Fill from a receipt").font(.subheadline).foregroundStyle(AppTheme.muted)
+            Text(Platform.isMac ? "Fill from a receipt, or drop one here" : "Fill from a receipt").font(.subheadline).foregroundStyle(AppTheme.muted)
         case .reading:
             HStack(spacing: Space.s) {
                 ProgressView()
@@ -135,8 +153,21 @@ struct PastedReceipt: Transferable, Equatable, Sendable {
     let id = UUID()
     let data: Data
 
+    init(data: Data) { self.data = data }
+    /// Reads a file the person picked or dropped. One that can't be opened reads as an unreadable picture.
+    init(contentsOf url: URL) {
+        let isScoped = url.startAccessingSecurityScopedResource()
+        defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+        data = (try? Data(contentsOf: url)) ?? Data()
+    }
+
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(importedContentType: .image) { PastedReceipt(data: $0) }
+        DataRepresentation(importedContentType: .pdf) { PastedReceipt(data: $0) }
+        #if os(macOS)
+        // A file dragged from Finder.
+        ProxyRepresentation { (url: URL) in PastedReceipt(contentsOf: url) }
+        #endif
     }
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
 }

@@ -17,6 +17,9 @@ final class AssetHolding {
     var priceUpdatedAt: Date?
     /// True while the only price available is the bundled sample, not a market price.
     var isSamplePrice: Bool
+    /// When this last changed, and on which device. Set by `ModelContext.commit()`, and decides which version sync keeps.
+    var updatedAt: Date = Date()
+    var lastModifiedByDeviceID: String = ""
 
     private(set) var quantityRaw: String
     private(set) var averageBuyPriceUSDRaw: String

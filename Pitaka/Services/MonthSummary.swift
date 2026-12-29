@@ -1,7 +1,7 @@
 import Foundation
 
-/// What came in and went out across some ledger rows. Transfers, coin trades and balance
-/// adjustments move money around, so only their fees count.
+/// What came in and went out across some ledger rows. Transfers, coin trades, loans and
+/// balance adjustments move money around, so only their fees count.
 struct LedgerTotals: Equatable {
     private(set) var income: Decimal = 0
     /// Includes `fees` and `bills`.
@@ -17,8 +17,8 @@ struct LedgerTotals: Equatable {
         for row in transactions {
             isEmpty = false
             if let accountIDs, row.account.map({ accountIDs.contains($0.id) }) != true { continue }
-            if row.type == .income { income += row.amount }
-            if row.type.isSpending { spent += row.amount }
+            if row.type == .income { income += row.ownAmount }
+            if row.type.isSpending { spent += row.ownAmount }
             if row.type == .recurringBill { bills += row.amount }
             fees += row.feeInBase + (row.type == .fee ? row.amount : 0)
             spent += row.feeInBase

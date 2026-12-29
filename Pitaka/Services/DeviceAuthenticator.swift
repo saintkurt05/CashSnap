@@ -29,14 +29,16 @@ struct DeviceAuthenticator: Authenticating {
         }
     }
 
-    /// "Face ID", "Touch ID", or "passcode" when neither is set up.
+    private static let fallback = Platform.isMac ? "password" : "passcode"
+
+    /// "Face ID", "Touch ID", or the passcode or password when neither is set up.
     static var methodName: String {
         let context = LAContext()
-        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return "passcode" }
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return fallback }
         return switch context.biometryType {
         case .faceID: "Face ID"
         case .touchID: "Touch ID"
-        default: "passcode"
+        default: fallback
         }
     }
 }

@@ -4,10 +4,11 @@ import SwiftUI
 /// The Overview tab: what you have, what you can spend, and what's coming up.
 struct OverviewView: View {
     private enum Destination: Identifiable {
-        case settings, review(Date)
+        case settings, safeToSpend, review(Date)
         var id: String {
             switch self {
             case .settings: "settings"
+            case .safeToSpend: "safeToSpend"
             case let .review(month): "review-\(month.timeIntervalSince1970)"
             }
         }
@@ -17,6 +18,7 @@ struct OverviewView: View {
     let openAccounts: () -> Void
 
     @Environment(MarketStore.self) private var market
+    @Environment(AppNavigation.self) private var navigation
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Account.sortOrder) private var accounts: [Account]
@@ -25,52 +27,134 @@ struct OverviewView: View {
     @Query(sort: [SortDescriptor(\Transaction.date, order: .reverse), SortDescriptor(\Transaction.createdAt, order: .reverse)]) private var transactions: [Transaction]
     @AppStorage("countsStablecoins") private var countsStablecoins = true
     @AppStorage("countsCrypto") private var countsCrypto = true
+    @AppStorage(NetWorth.countsOwedKey) private var countsOwed = false
+    @Query private var people: [DebtPerson]
+    @Query private var coolOffs: [CoolOffItem]
+    @AppStorage(PaydaySchedule.storageKey) private var payday = AppDefaults.payday
+    @AppStorage(SafeToSpendCalculator.bufferKey) private var buffer = ""
     @State private var sheet: Destination?
+    @State private var edit: EntryEdit?
 
     var body: some View {
         // Reading the phase redraws the screen on return, so "today" is never yesterday.
         let _ = scenePhase
         NavigationStack {
-            List {
-                Group {
-                    netWorthSection
-                    safeToSpendSection
-                    upcomingSection
-                    recentSection
-                    monthSection
-                }
-                .themedRows()
-            }
-            .themedScreen()
+            sections
             .navigationTitle("Overview")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     PrivacyButton()
-                    Menu("More", systemImage: "ellipsis.circle") {
-                        AppearancePicker()
-                        Button("Settings", systemImage: "gearshape") { sheet = .settings }
+                    // The Mac has a Settings window, under the app's own menu.
+                    if Platform.isMac {
+                        Button("Cool-off vault", systemImage: "hourglass") { navigation.isShowingVault = true }.help("Cool-off vault")
+                    } else {
+                        Menu("More", systemImage: "ellipsis.circle") {
+                            Button("Cool-off vault", systemImage: "hourglass") { navigation.isShowingVault = true }
+                            AppearancePicker()
+                            Button("Settings", systemImage: "gearshape") { sheet = .settings }
+                        }
                     }
                 }
             }
             .refreshable { await market.refresh(in: context) }
+            .editsEntries($edit)
             .sheet(item: $sheet) { destination in
                 switch destination {
                 case .settings: NavigationStack { SettingsView() }
+                case .safeToSpend: SafeToSpendDetailSheet()
                 case let .review(month): MonthReviewSheet(month: month)
                 }
             }
         }
     }
 
+    #if os(iOS)
+    private var sections: some View {
+        List {
+            Group {
+                netWorthSection
+                owedSection
+                safeToSpendSection
+                coolOffSection
+                upcomingSection
+                recentSection
+                monthSection
+            }
+            .themedRows()
+        }
+        .themedScreen()
+    }
+    #else
+    /// The same sections as cards, side by side: what you have on the left, what you can spend on the right.
+    private var sections: some View {
+        ScrollView {
+            HStack(alignment: .top, spacing: Space.xl) {
+                column { netWorthSection; recentSection }
+                column { safeToSpendSection; coolOffSection; runwaySection; owedSection; upcomingSection; monthSection }
+            }
+            .frame(maxWidth: 1200).padding(Space.xl).frame(maxWidth: .infinity)
+        }
+        .themedScreen()
+    }
+
+    /// One card per section.
+    private func column(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: Space.xl) {
+            ForEach(sections: content()) { section in
+                VStack(alignment: .leading, spacing: Space.s) {
+                    section.header.font(.headline)
+                    VStack(alignment: .leading, spacing: Space.m) {
+                        ForEach(section.content) { row in
+                            row
+                            if row.id != section.content.last?.id { Divider() }
+                        }
+                    }
+                    .buttonStyle(.borderless).padding(Space.l).frame(maxWidth: .infinity, alignment: .leading).themedCard()
+                    section.footer.font(.footnote)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var runwaySection: some View {
+        if !transactions.isEmpty {
+            let runway = Runway(transactions, spendable: accounts.filter { !$0.isPocket }.reduce(0) { $0 + $1.spendableBalance })
+            Section {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("Survival runway").font(.subheadline).foregroundStyle(AppTheme.muted)
+                    if let runway {
+                        let period = runway.monthsCounted == 1 ? "last month" : "the last \(runway.monthsCounted) months"
+                        if let months = runway.months {
+                            Text(months >= 100 ? "Over 99 months" : "\(Format.quantity(months.rounded(.down, digits: 1))) months").font(.title2.weight(.semibold)).monospacedDigit().privacyMasked(width: 120)
+                            // The amount ends the line, so its bar has nothing to run into.
+                            HStack(spacing: Space.xs) {
+                                Text("Monthly spending, \(period):")
+                                Text(Format.money(runway.monthlySpending)).monospacedDigit().privacyMasked()
+                            }
+                            .font(.subheadline).foregroundStyle(AppTheme.muted)
+                        } else {
+                            Text(runway.monthsCounted == 1 ? "No spending \(period)" : "No spending in \(period)").font(.title2.weight(.semibold))
+                        }
+                    } else {
+                        Text("Shows after one full calendar month of entries.").font(.subheadline).foregroundStyle(AppTheme.muted)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+    #endif
+
     // MARK: Net worth
 
     private var netWorthSection: some View {
         let coins = CryptoSummary(assets)
-        let worth = NetWorth(accounts: accounts, coins: coins, rate: market.usdRate)
+        let worth = NetWorth(accounts: accounts, coins: coins, rate: market.usdRate, owedToYou: countsOwed ? DebtSummary(people).total : 0)
         return Section {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(netWorthTitle).font(.subheadline).foregroundStyle(AppTheme.muted)
-                Text(Format.money(worth.total(countingStablecoins: countsStablecoins, countingCrypto: countsCrypto)))
+                Text(Format.money(worth.total(countingStablecoins: countsStablecoins, countingCrypto: countsCrypto, countingOwed: countsOwed)))
                     .font(.system(.largeTitle, weight: .semibold)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
                     .privacyMasked(width: 180)
@@ -82,6 +166,9 @@ struct OverviewView: View {
                 ValueRow("Cash and banks") { Text(Format.money(worth.liquid)).privacyMasked() }
                 bucketButton("Stablecoins", value: worth.stablecoins, isCounted: $countsStablecoins)
                 bucketButton("Crypto", value: worth.crypto, isCounted: $countsCrypto)
+            }
+            if worth.owedToYou > 0 {
+                NavigationLink { PeopleIOUView() } label: { ValueRow("Owed to you") { Text(Format.money(worth.owedToYou)).privacyMasked() } }
             }
         } footer: {
             if AppDefaults.cryptoEnabled {
@@ -95,6 +182,18 @@ struct OverviewView: View {
             }
         }
         .animation(.smooth(duration: 0.3), value: [countsStablecoins, countsCrypto])
+    }
+
+    /// Kept apart from net worth, unless Settings adds it there.
+    @ViewBuilder private var owedSection: some View {
+        let owed = DebtSummary(people)
+        if owed.total > 0, !countsOwed {
+            Section {
+                NavigationLink { PeopleIOUView() } label: {
+                    ValueRow("Owed to you, \(owed.peopleText)") { Text(Format.money(owed.total)).privacyMasked() }.font(.subheadline).foregroundStyle(AppTheme.muted)
+                }
+            }
+        }
     }
 
     private var netWorthTitle: String {
@@ -128,6 +227,7 @@ struct OverviewView: View {
             .foregroundStyle(Color.primary)
             .contentShape(.rect)
         }
+        .rowButtonStyle()
         .sensoryFeedback(.selection, trigger: isCounted.wrappedValue)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isCounted.wrappedValue ? .isSelected : [])
@@ -148,37 +248,48 @@ struct OverviewView: View {
                 Button("Go to Accounts", action: openAccounts)
             }
         } else {
-            let safe = SafeToSpend(accounts: accounts, bills: bills, rate: market.usdRate)
+            let safe = SafeToSpendCalculator(payday: payday, buffer: DecimalStorage.decode(buffer)).snapshot(accounts: accounts, bills: bills, rate: market.usdRate)
             Section {
-                NavigationLink { SafeToSpendView() } label: {
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        Text("Safe to spend").font(.subheadline).foregroundStyle(AppTheme.muted)
-                        Text(Format.money(safe.amount)).font(.title2.weight(.semibold)).monospacedDigit()
-                            .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
-                            .privacyMasked(width: 120)
-                        safeToSpendNote(safe)
+                Button { sheet = .safeToSpend } label: {
+                    HStack(spacing: Space.s) {
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            Text("Until payday, \(safe.nextPayday.formatted(.dateTime.month(.abbreviated).day()))").font(.subheadline).foregroundStyle(AppTheme.muted)
+                            Text(Format.money(safe.safePool)).font(.title2.weight(.semibold)).monospacedDigit()
+                                .lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
+                                .animation(.smooth(duration: 0.4), value: safe.safePool)
+                                .privacyMasked(width: 120)
+                            SafeToSpendPaceLine(snapshot: safe)
+                            if !safe.uncounted.isEmpty {
+                                Text("\(safe.uncounted.map(\.name).formatted(.list(type: .and))) not counted: no exchange rate yet.").font(.subheadline).foregroundStyle(AppTheme.caution)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(AppTheme.muted).accessibilityHidden(true)
                     }
                     .padding(.vertical, Space.xs)
-                    .accessibilityElement(children: .combine)
+                    .contentShape(.rect)
                 }
+                .rowButtonStyle()
+                .foregroundStyle(.primary)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Shows how this was worked out")
             }
         }
     }
 
-    @ViewBuilder private func safeToSpendNote(_ safe: SafeToSpend) -> some View {
-        Group {
-            if safe.amount < 0 {
-                Label(safe.bills.isEmpty ? "Your spendable accounts are below zero." : "Bills this month are more than you have to spend.", systemImage: "exclamationmark.triangle").foregroundStyle(AppTheme.caution)
-            } else if safe.bills.isEmpty {
-                Text("No unpaid bills left this month").foregroundStyle(AppTheme.muted)
-            } else {
-                Text("After \(safe.bills.count == 1 ? "1 unpaid bill" : "\(safe.bills.count) unpaid bills") this month").foregroundStyle(AppTheme.muted)
-            }
-            if !safe.uncounted.isEmpty {
-                Text("\(safe.uncounted.map(\.name).formatted(.list(type: .and))) not counted: no exchange rate yet.").foregroundStyle(AppTheme.caution)
+    // MARK: Cool-off vault
+
+    /// One line, and only while something waits or was kept this month.
+    @ViewBuilder private var coolOffSection: some View {
+        let stats = CoolOffImpactCalculator().stats(for: coolOffs)
+        if stats.activeCoolingCount > 0 || stats.totalSavedThisMonthPHP > 0 {
+            Section {
+                // Waiting ones turn ready on their own.
+                TimelineView(.everyMinute) { timeline in
+                    CoolOffPill(stats: CoolOffImpactCalculator().stats(for: coolOffs, now: timeline.date)) { navigation.isShowingVault = true }
+                }
             }
         }
-        .font(.subheadline)
     }
 
     // MARK: Lists
@@ -194,7 +305,7 @@ struct OverviewView: View {
 
     @ViewBuilder private var recentSection: some View {
         if !transactions.isEmpty {
-            Section(muted: "Recent") { ForEach(transactions.prefix(5)) { TransactionRow(transaction: $0) } }
+            Section(muted: "Recent") { ForEach(transactions.prefix(5)) { TransactionRow(transaction: $0).tapToEdit($0, with: $edit).asksIfRepayment($0) } }
         }
     }
 

@@ -12,7 +12,7 @@ struct ExportView: View {
 
     var body: some View {
         let export = SnapshotExport(transactions: transactions, bills: bills, rate: market.liveRate, period: period, format: format)
-        List {
+        GroupedList {
             Group {
                 Section {
                     Picker("Period", selection: $period) { ForEach(SnapshotExport.Period.allCases) { Text($0.title).tag($0) } }

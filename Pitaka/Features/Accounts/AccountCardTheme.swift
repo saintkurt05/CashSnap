@@ -1,17 +1,16 @@
 import SwiftUI
-import UIKit
 
 /// Colors for one card surface. Every card shares the same shape, spacing and type; only these
 /// tokens change. `CardTests` checks each text color at 4.5:1 in light and dark.
 struct AccountCardTheme {
     /// Flat card color.
-    let surface: UIColor
+    let surface: PlatformColor
     /// Balance, names, amounts.
-    let ink: UIColor
+    let ink: PlatformColor
     /// Labels, tag, last-updated line.
-    let mutedInk: UIColor
+    let mutedInk: PlatformColor
     /// The one brand accent: marks the spendable pocket and system icons.
-    let accent: UIColor
+    let accent: PlatformColor
 
     static func theme(for style: CardStyle) -> AccountCardTheme {
         switch style {

@@ -75,7 +75,7 @@ final class AppLock {
         switch await authenticate(reason: enabled ? "Turn on the app lock." : "Turn off the app lock.") {
         case .success: store(enabled)
         case .noPasscode:
-            if enabled { message = "Set a passcode in the iPhone’s Settings first." } else { store(false) }
+            if enabled { message = "Set a \(Platform.isMac ? "password" : "passcode") in the \(Platform.deviceKind)’s Settings first." } else { store(false) }
         case .cancelled: break
         case let .failed(text): message = text
         }

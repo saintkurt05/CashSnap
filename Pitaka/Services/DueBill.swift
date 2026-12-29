@@ -1,7 +1,7 @@
 import Foundation
 
 /// One unpaid due date of a bill.
-struct DueBill: Identifiable, Equatable {
+struct DueBill: Identifiable, Equatable, Sendable {
     let id: String
     let billID: UUID
     let occurrence: BillSchedule.Occurrence
@@ -43,23 +43,4 @@ extension RecurringBill {
         let paid = paidPeriodKeys
         return schedule.unlogged(since: lastLoggedPeriodKey, through: end).filter { !paid.contains($0.periodKey) }
     }
-}
-
-/// Money in spendable accounts, minus every bill still unpaid through the end of this month.
-/// Overdue bills count too, whichever month they are from.
-struct SafeToSpend: Equatable {
-    let spendable: Decimal
-    let bills: [DueBill]
-
-    @MainActor
-    init(accounts: [Account], bills: [RecurringBill], rate: Decimal?, now: Date = .now, calendar: Calendar = .current) {
-        spendable = accounts.filter { !$0.isPocket }.reduce(0) { $0 + $1.spendableBalance }
-        let monthEnd = calendar.dateInterval(of: .month, for: now)?.end.addingTimeInterval(-1) ?? now
-        self.bills = DueBill.unpaid(bills, through: monthEnd, rate: rate, now: now, calendar: calendar)
-    }
-
-    var reserved: Decimal { bills.reduce(0) { $0 + ($1.amountInBase ?? 0) } }
-    var amount: Decimal { spendable - reserved }
-    /// Bills left out because there is no exchange rate for them yet.
-    var uncounted: [DueBill] { bills.filter { $0.amountInBase == nil } }
 }

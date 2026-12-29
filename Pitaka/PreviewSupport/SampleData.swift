@@ -38,6 +38,22 @@ enum SampleData {
         }
         try context.save()
 
+        for (title, price, note, hoursAgo) in [("Wireless earbuds", 2_490, "Shopee sale", 17), ("Running shoes", 4_995, "Mall", 52)] {
+            context.insert(CoolOffItem(title: title, estimatedPricePHP: Decimal(price), sourceNote: note, now: now.addingTimeInterval(TimeInterval(-hoursAgo * 3600))))
+        }
+        let skipped = CoolOffItem(title: "Desk lamp", estimatedPricePHP: 1_350, now: day(3))
+        context.insert(skipped)
+        skipped.skip(at: now)
+        try context.save()
+
+        let debts = DebtLedgerService(context: context)
+        let dinner = try debts.save(DebtDraft(personName: "Juan", amount: 1_500, reason: "Samgyup split", date: day(9), account: last))
+        try debts.repay(dinner, amount: 500, account: first, date: day(4))
+        try debts.save(DebtDraft(personName: "Ate Mia", amount: 2_450, reason: "Concert ticket", date: day(30), dueDate: day(6)))
+        let fare = try debts.save(DebtDraft(personName: "Paolo", amount: 350, reason: "Grab to Tagaytay", date: day(14), account: last))
+        try debts.repay(fare, amount: 350, account: last, date: day(12))
+        try debts.save(DebtDraft(direction: .iOwe, personName: "Kuya Ben", amount: 800, reason: "Gas money", date: day(5), dueDate: day(-10)))
+
         let assets = try context.fetch(FetchDescriptor<AssetHolding>(sortBy: [SortDescriptor(\.sortOrder)]))
         for asset in [assets.first { $0.assetClass == .stablecoin }, assets.first { $0.assetClass == .crypto }].compactMap({ $0 }) {
             let isStable = asset.assetClass == .stablecoin

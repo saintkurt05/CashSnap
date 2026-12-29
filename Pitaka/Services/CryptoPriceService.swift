@@ -1,13 +1,5 @@
 import Foundation
 
-struct CoinQuote: Sendable, Equatable {
-    var coinID: String
-    var priceUSD: Decimal
-    var change24hPercent: Decimal?
-    var updatedAt: Date
-    var isSample = false
-}
-
 struct FXQuote: Sendable, Equatable {
     var rate: Decimal
     var source: String

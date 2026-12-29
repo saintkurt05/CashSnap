@@ -37,7 +37,7 @@ import Testing
         #expect(NetWorth(accounts: all, coins: CryptoSummary([]), rate: nil).crypto == 0)
     }
 
-    @Test func safeToSpendReservesOnlyUnpaidBillsThroughMonthEnd() throws {
+    @Test func safeToSpendReservesOnlyUnpaidBillsBeforePayday() throws {
         let f = try Fixture()
         let cash = try f.account("Cash"), maya = try f.account("Maya")
         let wallet = try f.ledger.addAccount(name: "Wallet", kind: .eWallet, parent: maya)
@@ -61,21 +61,22 @@ import Testing
         bills[5].lastLoggedPeriodKey = "2026-11"
         bills[3].lastLoggedPeriodKey = "2026-12"
 
-        let safe = SafeToSpend(accounts: try f.context.fetch(FetchDescriptor<Account>()), bills: bills, rate: 60, now: now, calendar: calendar)
-        #expect(safe.spendable == 9600)
-        #expect(safe.bills.map(\.name) == ["Overdue", "Dollar", "Last day"])
-        #expect(safe.bills.map(\.isOverdue) == [true, false, false])
-        #expect(safe.reserved == 1500 && safe.amount == 8100 && safe.uncounted.isEmpty)
+        let calculator = SafeToSpendCalculator(payday: .monthly(day: 1), calendar: calendar)
+        let safe = calculator.snapshot(accounts: try f.context.fetch(FetchDescriptor<Account>()), bills: bills, rate: 60, now: now)
+        #expect(safe.spendablePool == 9600)
+        #expect(safe.unpaid.map(\.name) == ["Overdue", "Dollar", "Last day"])
+        #expect(safe.unpaid.map(\.isOverdue) == [true, false, false])
+        #expect(safe.unpaidBills == 1500 && safe.safePool == 8100 && safe.uncounted.isEmpty)
 
-        let noRate = SafeToSpend(accounts: [cash], bills: bills, rate: nil, now: now, calendar: calendar)
-        #expect(noRate.uncounted.map(\.name) == ["Dollar"] && noRate.reserved == 300)
+        let noRate = calculator.snapshot(accounts: [cash], bills: bills, rate: nil, now: now)
+        #expect(noRate.uncounted.map(\.name) == ["Dollar"] && noRate.unpaidBills == 300)
     }
 
     @Test func aBillDueTodayIsNotOverdueAndNextMonthShowsAsUpcoming() {
         let bill = RecurringBill(name: "Rent", category: .rent, amount: 1, dueDay: 2, startDate: date(2026, 12, 3))
         let now = date(2026, 12, 27, 23)
         #expect(DueBill.unpaid([bill], through: date(2027, 1, 3), rate: nil, now: now, calendar: calendar).map(\.dueDate) == [date(2027, 1, 2)])
-        #expect(SafeToSpend(accounts: [], bills: [bill], rate: nil, now: now, calendar: calendar).bills.isEmpty)
+        #expect(SafeToSpendCalculator(payday: .monthly(day: 2), calendar: calendar).snapshot(accounts: [], bills: [bill], rate: nil, now: now).unpaid.isEmpty)
         #expect(DueBill.unpaid([bill], through: date(2027, 1, 2), rate: nil, now: date(2027, 1, 2, 23), calendar: calendar).map(\.isOverdue) == [false])
     }
 

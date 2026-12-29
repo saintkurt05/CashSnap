@@ -24,6 +24,11 @@ final class RecurringBill {
     var lastLoggedPeriodKey: String?
     var sortOrder: Int
     var createdAt: Date
+    /// When this last changed, and on which device. Set by `ModelContext.commit()`, and decides which version sync keeps.
+    var updatedAt: Date = Date()
+    var lastModifiedByDeviceID: String = ""
+    /// When `lastLoggedPeriodKey` moved. Apart from `updatedAt`, because paying a bill on one device must not undo a rename on the other.
+    var periodUpdatedAt: Date?
     /// An image in Assets.xcassets. Ignored when it isn't there.
     var logoAssetName: String? = nil
     /// SF Symbol shown without a logo. "repeat" means nothing was chosen, so the bill's category decides.
@@ -80,7 +85,7 @@ final class RecurringBill {
 
     /// The funding account, if it can still be posted to.
     var payableAccount: Account? {
-        fundingAccount.flatMap { $0.isContainer || $0.isArchived ? nil : $0 }
+        fundingAccount.flatMap { $0.isContainer || $0.isArchived || $0.parent?.isArchived == true ? nil : $0 }
     }
     var badge: BillBadge {
         BillBadge(name: name, logoAssetName: logoAssetName, logoImageData: logoImageData, chosenSymbolName: fallbackSymbolName, category: category)

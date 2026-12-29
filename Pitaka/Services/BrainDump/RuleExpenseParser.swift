@@ -66,6 +66,8 @@ struct RuleExpenseParser: ExpenseParsing {
             case "\n", ";", "•": true
             // The comma in 1,500 has a digit before it and exactly three after.
             case ",": !(previous.isNumber && rest.prefix(3).count == 3 && rest.prefix(3).allSatisfy(\.isNumber) && !(rest.dropFirst(3).first?.isNumber ?? false))
+            // "300 grab / 200 lunch", but not 1/2.
+            case "/": previous.isWhitespace && rest.first?.isWhitespace == true
             case ".", ":": rest.first?.isWhitespace ?? true
             default: false
             }
@@ -151,7 +153,10 @@ struct MaskedText: Sendable {
 /// Lowercased words, without accents or punctuation.
 struct Words {
     static let connectors: Set<String> = ["for", "from", "via", "using", "thru", "through", "with", "on", "in", "to", "sa", "ng", "gamit", "the", "a", "paid",
-                                          "spent", "bought", "bayad", "i", "my", "also", "and", "then", "tapos", "worth", "of", "at", "is", "was", "um", "uh", "ako", "yung"]
+                                          "spent", "bought", "bayad", "i", "my", "also", "and", "then", "tapos", "worth", "of", "at", "is", "was", "um", "uh", "ako", "yung",
+                                          "ang", "ko", "po", "lang", "na", "namin", "kami", "galing", "kay"]
+    /// Taglish ways to say it was bought. Left out of the name when something else remains.
+    static let buying: Set<String> = ["bumili", "binili", "nagbayad", "binayaran", "bayaran", "pambili", "pambayad", "nag", "pang", "para"]
     static let everything: Set<String> = ["all", "everything", "lahat"]
     static let yesterday: Set<String> = ["yesterday", "kahapon", "kagabi"]
     static let days = yesterday.union(["today", "kanina", "ngayon"])
@@ -236,7 +241,7 @@ private struct Entry {
             type: type, fee: fee?.value, daysAgo: words.daysAgo ?? 0, needsAttention: needsAttention)
         if amount.isForeign || fee?.isForeign == true {
             outcome = .unreadable
-        } else if named.isEmpty, piece.contains(/\bfee\b/.ignoresCase()), words.contains(phrase: "instapay") || words.contains(phrase: "pesonet") || words.contains(phrase: "transfer") || Words(title).list == ["fee"] {
+        } else if named.isEmpty, piece.contains(/\b(fee|instapay|pesonet)\b/.ignoresCase()), amount.value <= 100 || words.contains(phrase: "fee"), words.contains(phrase: "instapay") || words.contains(phrase: "pesonet") || words.contains(phrase: "transfer") || Words(title).list == ["fee"] {
             outcome = .fee(amount.value)
             // On its own it's spending, not a transfer.
             draft.type = "expense"
@@ -251,6 +256,11 @@ private struct Entry {
         guard amounts.count > 1 else { return nil }
         return amounts.first { text[..<$0.range.lowerBound].contains(/\bfee\s*(of|is)?\s*$/.ignoresCase()) }
             ?? amounts.last { text[$0.range.upperBound...].prefixMatch(of: /\s*([a-z]+\s+){0,2}fee\b/.ignoresCase()) != nil }
+            // "to maya 15 instapay" and "instapay 25". Real ones are small.
+            ?? amounts.first { amount in
+                amount.value <= 100 && amounts.contains { $0.value > amount.value }
+                    && (text[..<amount.range.lowerBound].contains(/\b(instapay|pesonet)\s*$/.ignoresCase()) || text[amount.range.upperBound...].prefixMatch(of: /\s*(instapay|pesonet)\s*$/.ignoresCase()) != nil)
+            }
     }
 
     /// The remembered category of the same thing, else a known word, else the catch-all.
@@ -267,11 +277,15 @@ private struct Entry {
     private static func title(_ piece: String, removing ranges: [Range<String.Index>], dropsFee: Bool) -> String {
         var text = piece
         for range in ranges.sorted(by: { $0.lowerBound > $1.lowerBound }) { text.replaceSubrange(range, with: " ") }
-        if dropsFee { text.replace(/\b(instapay|pesonet|transfer|convenience|service|bank)?\s*fee\b/.ignoresCase(), with: " ") }
+        if dropsFee { text.replace(/\b(instapay|pesonet|transfer|convenience|service|bank)?\s*fee\b|\b(instapay|pesonet)\b/.ignoresCase(), with: " ") }
         text.replace(/(\b(from|via|using|thru|through|with|on|to|into|sa|gamit|papunta)\s*)?[\u{E000}-\u{F8FF}]/.ignoresCase(), with: " ")
         text.replace(/\b(yesterday|kahapon|kagabi|today|kanina|ngayon)\b/.ignoresCase(), with: " ")
         var parts = text.split { $0.isWhitespace || ",;:!?()\"".contains($0) }.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".-")) }.filter { !$0.isEmpty }
         while let first = parts.first, Words.connectors.contains(first.lowercased()) { parts.removeFirst() }
+        if let first = parts.first?.lowercased(), Words.buying.contains(first) {
+            let rest = parts.drop { Words.buying.contains($0.lowercased()) || Words.connectors.contains($0.lowercased()) }
+            if !rest.isEmpty { parts = Array(rest) }
+        }
         while let last = parts.last, Words.connectors.contains(last.lowercased()) { parts.removeLast() }
         let title = parts.joined(separator: " ")
         return title.prefix(1).uppercased() + title.dropFirst()

@@ -29,7 +29,7 @@ struct BrainDumpView: View {
             AccessibilityNotification.Announcement(model.unparsed.isEmpty ? read : "\(read). Some text couldn’t be read.").post()
         }
         // Tied to the view, so closing the sheet stops the reading.
-        .task(id: readCount) { if readCount > 0 { await model.read() } }
+        .task(id: readCount) { if readCount > 0 { await model.read() } else { await model.readIfWaiting() } }
         .sheet(item: $editing) { DraftEditor(draft: $0, model: model) }
     }
 
@@ -52,7 +52,7 @@ struct BrainDumpView: View {
             .font(.footnote).padding(Space.l)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .onAppear { isWriting = true }
+        .onAppear { isWriting = model.stage == .writing && model.text.isEmpty }
     }
 
     // MARK: Review
@@ -76,7 +76,7 @@ struct BrainDumpView: View {
                         Text("These stay here after you save the rest.").foregroundStyle(AppTheme.muted)
                     }
                 }
-                Section { Button("Edit text", systemImage: "pencil") { model.backToText() } }
+                Section { Button("Edit text", systemImage: "pencil") { model.backToText() } } footer: { Text("Parsed locally").foregroundStyle(AppTheme.muted) }
             }
             .themedRows()
         }
@@ -222,6 +222,7 @@ private struct DraftEditor: View {
                 if !categories.contains(where: { $0.id == draft.suggestedCategory }) { draft.suggestedCategory = categories.last?.id ?? "" }
             }
         }
+        .sheetSize()
     }
 
     /// Nil while a number can't be read.

@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import UIKit
+import SwiftUI
 
 /// Adding or editing one bill.
 @MainActor
@@ -79,7 +79,7 @@ final class BillEditorModel {
     var logo: Logo {
         get {
             if draft.logoImageData != nil { return .photo }
-            if let name = draft.logoAssetName, UIImage(named: name) != nil { return .asset(name) }
+            if let name = draft.logoAssetName, PlatformImage(named: name) != nil { return .asset(name) }
             return draft.symbolName == BillBadge.automaticSymbol ? .automatic : .symbol(draft.symbolName)
         }
         set {

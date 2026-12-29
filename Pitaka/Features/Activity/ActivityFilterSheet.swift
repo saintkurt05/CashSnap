@@ -21,6 +21,7 @@ struct ActivityFilterSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+        .sheetSize()
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
     }
 

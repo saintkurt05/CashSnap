@@ -13,6 +13,7 @@ struct ActivityView: View {
     @State private var revision = 0
     @State private var isFiltering = false
     @State private var removal: Transaction?
+    @State private var edit: EntryEdit?
 
     var body: some View {
         let result = ledger.result(for: transactions, filter: filter, accounts: accounts, revision: revision)
@@ -26,7 +27,7 @@ struct ActivityView: View {
                 if result.count == 0 { empty.listRowBackground(AppTheme.canvas).listRowSeparator(.hidden) }
                 ForEach(result.months) { month in
                     Section {
-                        ForEach(month.rows) { TransactionRow(transaction: $0, account: account).swipeToRemove($0, asking: $removal) }
+                        ForEach(month.rows) { TransactionRow(transaction: $0, account: account).tapToEdit($0, with: $edit).asksIfOwnTransfer($0).asksIfRepayment($0).swipeToRemove($0, asking: $removal) }
                             .themedRows()
                     } header: {
                         Text(month.id, format: .dateTime.month(.wide).year()).font(.headline).foregroundStyle(AppTheme.ink)
@@ -41,7 +42,7 @@ struct ActivityView: View {
             .listStyle(.plain).listSectionSpacing(0)
             .themedScreen()
             .navigationTitle("Activity")
-            .searchable(text: $typed, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name, note, account or amount")
+            .searchable(text: $typed, placement: .alwaysShown, prompt: "Name, note, account or amount")
             .autocorrectionDisabled()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -52,6 +53,7 @@ struct ActivityView: View {
             }
             .sheet(isPresented: $isFiltering) { ActivityFilterSheet(filter: $filter, accounts: accounts) }
             .confirmsRemoval(of: $removal)
+            .editsEntries($edit)
         }
         .task(id: typed) {
             if !typed.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }

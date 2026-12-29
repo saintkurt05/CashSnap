@@ -28,7 +28,8 @@ enum BackupError: LocalizedError, Equatable {
 /// Make it optional here and raise `currentVersion`, so older files still open.
 struct LedgerBackup: Codable, Equatable, Sendable {
     static let formatName = "pitaka-backup"
-    static let currentVersion = 1
+    /// 2 added IOUs. 3 added when each record last changed. 4 added paused purchases.
+    static let currentVersion = 4
 
     var format = formatName
     var version = currentVersion
@@ -39,8 +40,12 @@ struct LedgerBackup: Codable, Equatable, Sendable {
     var coins: [CoinRecord]
     var transactions: [TransactionRecord]
     var rates: [RateRecord]
+    var debtPeople: [DebtPersonRecord]?
+    var debts: [DebtRecord]?
+    var debtPayments: [DebtPaymentRecord]?
+    var coolOffs: [CoolOffRecord]?
 
-    struct AccountRecord: Codable, Equatable, Sendable {
+    struct AccountRecord: SyncRecord, Codable, Equatable, Sendable {
         var id: UUID
         var parentID: UUID?
         var name: String
@@ -48,18 +53,20 @@ struct LedgerBackup: Codable, Equatable, Sendable {
         var logoName: String?
         var cardStyle: String?
         var isSpendable: Bool
-        var openingBalance: String
+        var openingBalance: ExactDecimalString
         var sortOrder: Int
         var isArchived: Bool
         var createdAt: Date
+        var updatedAt: Date?
+        var changedBy: String?
     }
 
-    struct BillRecord: Codable, Equatable, Sendable {
+    struct BillRecord: SyncRecord, Codable, Equatable, Sendable {
         var id: UUID
         var fundingAccountID: UUID?
         var name: String
         var category: String
-        var amount: String
+        var amount: ExactDecimalString
         var currencyCode: String
         var billingCycle: String
         var dueDay: Int
@@ -73,9 +80,12 @@ struct LedgerBackup: Codable, Equatable, Sendable {
         var logoAssetName: String?
         var fallbackSymbolName: String
         var logoImageData: Data?
+        var updatedAt: Date?
+        var changedBy: String?
+        var periodUpdatedAt: Date?
     }
 
-    struct CoinRecord: Codable, Equatable, Sendable {
+    struct CoinRecord: SyncRecord, Codable, Equatable, Sendable {
         var id: UUID
         var coinID: String
         var symbol: String
@@ -86,14 +96,16 @@ struct LedgerBackup: Codable, Equatable, Sendable {
         var createdAt: Date
         var priceUpdatedAt: Date?
         var isSamplePrice: Bool
-        var quantity: String
-        var averageBuyPriceUSD: String
-        var realizedPnLUSD: String
-        var currentPriceUSD: String
-        var change24hPercent: String?
+        var quantity: ExactDecimalString
+        var averageBuyPriceUSD: ExactDecimalString
+        var realizedPnLUSD: ExactDecimalString
+        var currentPriceUSD: ExactDecimalString
+        var change24hPercent: ExactDecimalString?
+        var updatedAt: Date?
+        var changedBy: String?
     }
 
-    struct TransactionRecord: Codable, Equatable, Sendable {
+    struct TransactionRecord: SyncRecord, Codable, Equatable, Sendable {
         var id: UUID
         var accountID: UUID?
         var destinationAccountID: UUID?
@@ -108,19 +120,82 @@ struct LedgerBackup: Codable, Equatable, Sendable {
         var categoryID: String?
         var billPeriodKey: String?
         var linkID: UUID?
-        var amount: String
-        var feeAmount: String?
+        var amount: ExactDecimalString
+        var feeAmount: ExactDecimalString?
         var feeCurrency: String
-        var assetQuantity: String?
-        var fxRateUsed: String?
-        var marketFXRate: String?
-        var previousBalance: String?
-        var reconciledBalance: String?
+        var assetQuantity: ExactDecimalString?
+        var fxRateUsed: ExactDecimalString?
+        var marketFXRate: ExactDecimalString?
+        var previousBalance: ExactDecimalString?
+        var reconciledBalance: ExactDecimalString?
+        var debtEntryID: UUID?
+        var debtPortion: ExactDecimalString?
+        var coolOffItemID: UUID?
+        var updatedAt: Date?
+        var changedBy: String?
+    }
+
+    struct DebtPersonRecord: SyncRecord, Codable, Equatable, Sendable {
+        var id: UUID
+        var name: String
+        var aliases: [String]
+        var contactIdentifier: String?
+        var isArchived: Bool
+        var createdAt: Date
+        var updatedAt: Date?
+        var changedBy: String?
+    }
+
+    struct DebtRecord: SyncRecord, Codable, Equatable, Sendable {
+        var id: UUID
+        var personID: UUID?
+        var direction: String
+        var principal: ExactDecimalString
+        var reason: String
+        var dateLent: Date
+        var dueDate: Date?
+        var fundingAccountID: UUID?
+        var sourceTransactionID: UUID?
+        var isSettled: Bool
+        var isForgiven: Bool
+        var notes: String?
+        var createdAt: Date
+        var updatedAt: Date?
+        var changedBy: String?
+    }
+
+    struct DebtPaymentRecord: SyncRecord, Codable, Equatable, Sendable {
+        var id: UUID
+        var debtID: UUID?
+        var amount: ExactDecimalString
+        var date: Date
+        var accountID: UUID?
+        var transactionID: UUID?
+        var note: String?
+        var createdAt: Date
+        var updatedAt: Date?
+        var changedBy: String?
+    }
+
+    struct CoolOffRecord: SyncRecord, Codable, Equatable, Sendable {
+        var id: UUID
+        var title: String
+        var estimatedPrice: ExactDecimalString
+        var categoryID: String
+        var sourceNote: String?
+        var durationHours: Int
+        var createdAt: Date
+        var unlockAt: Date
+        var status: String
+        var decidedAt: Date?
+        var linkedTransactionID: UUID?
+        var updatedAt: Date?
+        var changedBy: String?
     }
 
     struct RateRecord: Codable, Equatable, Sendable {
         var id: UUID
-        var rate: String
+        var rate: ExactDecimalString
         var baseCurrencyCode: String
         var source: String
         var publishedAt: Date
@@ -135,37 +210,22 @@ extension LedgerBackup {
     init(of context: ModelContext, now: Date = .now) throws {
         createdAt = now
         baseCurrencyCode = AppDefaults.baseCurrencyCode
-        accounts = try context.fetch(FetchDescriptor<Account>()).map {
-            AccountRecord(id: $0.id, parentID: $0.parent?.id, name: $0.name, kind: $0.kindRaw, logoName: $0.logoName, cardStyle: $0.cardStyleRaw,
-                          isSpendable: $0.isSpendable, openingBalance: $0.openingBalanceRaw, sortOrder: $0.sortOrder,
-                          isArchived: $0.isArchived, createdAt: $0.createdAt)
-        }.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
-        bills = try context.fetch(FetchDescriptor<RecurringBill>()).map {
-            BillRecord(id: $0.id, fundingAccountID: $0.fundingAccount?.id, name: $0.name, category: $0.categoryRaw, amount: $0.amountRaw,
-                       currencyCode: $0.currencyCode, billingCycle: $0.billingCycleRaw, dueDay: $0.dueDay, startDate: $0.startDate,
-                       autoLogExpense: $0.autoLogExpense, isActive: $0.isActive, notes: $0.notes, lastLoggedPeriodKey: $0.lastLoggedPeriodKey,
-                       sortOrder: $0.sortOrder, createdAt: $0.createdAt, logoAssetName: $0.logoAssetName,
-                       fallbackSymbolName: $0.fallbackSymbolName, logoImageData: $0.logoImageData)
-        }.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
-        coins = try context.fetch(FetchDescriptor<AssetHolding>()).map {
-            CoinRecord(id: $0.id, coinID: $0.coinID, symbol: $0.symbol, name: $0.name, assetClass: $0.assetClassRaw,
-                       isWatchlistOnly: $0.isWatchlistOnly, sortOrder: $0.sortOrder, createdAt: $0.createdAt, priceUpdatedAt: $0.priceUpdatedAt,
-                       isSamplePrice: $0.isSamplePrice, quantity: $0.quantityRaw, averageBuyPriceUSD: $0.averageBuyPriceUSDRaw,
-                       realizedPnLUSD: $0.realizedPnLUSDRaw, currentPriceUSD: $0.currentPriceUSDRaw, change24hPercent: $0.change24hPercentRaw)
-        }.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
-        transactions = try context.fetch(FetchDescriptor<Transaction>()).map {
-            TransactionRecord(id: $0.id, accountID: $0.account?.id, destinationAccountID: $0.destinationAccount?.id, billID: $0.bill?.id,
-                              coinRecordID: $0.asset?.id, type: $0.typeRaw, date: $0.date, createdAt: $0.createdAt, note: $0.note, tags: $0.tags,
-                              referenceNumber: $0.referenceNumber, categoryID: $0.categoryID, billPeriodKey: $0.billPeriodKey, linkID: $0.linkID,
-                              amount: $0.amountRaw, feeAmount: $0.feeAmountRaw, feeCurrency: $0.feeCurrencyRaw, assetQuantity: $0.assetQuantityRaw,
-                              fxRateUsed: $0.fxRateUsedRaw, marketFXRate: $0.marketFXRateRaw, previousBalance: $0.previousBalanceRaw,
-                              reconciledBalance: $0.reconciledBalanceRaw)
-        }.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+        accounts = try context.fetch(FetchDescriptor<Account>()).map(AccountRecord.init).sorted(by: Self.oldestFirst)
+        bills = try context.fetch(FetchDescriptor<RecurringBill>()).map(BillRecord.init).sorted(by: Self.oldestFirst)
+        coins = try context.fetch(FetchDescriptor<AssetHolding>()).map(CoinRecord.init).sorted(by: Self.oldestFirst)
+        transactions = try context.fetch(FetchDescriptor<Transaction>()).map(TransactionRecord.init).sorted(by: Self.oldestFirst)
         rates = try context.fetch(FetchDescriptor<FXRateSnapshot>()).map {
-            RateRecord(id: $0.id, rate: $0.rateRaw, baseCurrencyCode: $0.baseCurrencyCode, source: $0.source,
+            RateRecord(id: $0.id, rate: ExactDecimalString(text: $0.rateRaw), baseCurrencyCode: $0.baseCurrencyCode, source: $0.source,
                        publishedAt: $0.publishedAt, fetchedAt: $0.fetchedAt)
         }.sorted { ($0.fetchedAt, $0.id.uuidString) < ($1.fetchedAt, $1.id.uuidString) }
+        debtPeople = try context.fetch(FetchDescriptor<DebtPerson>()).map(DebtPersonRecord.init).sorted(by: Self.oldestFirst)
+        debts = try context.fetch(FetchDescriptor<DebtEntry>()).map(DebtRecord.init).sorted(by: Self.oldestFirst)
+        debtPayments = try context.fetch(FetchDescriptor<DebtPayment>()).map(DebtPaymentRecord.init).sorted(by: Self.oldestFirst)
+        coolOffs = try context.fetch(FetchDescriptor<CoolOffItem>()).map(CoolOffRecord.init).sorted(by: Self.oldestFirst)
     }
+
+    /// The order records are written in, so the same ledger always makes the same file.
+    static func oldestFirst<Record: SyncRecord>(_ a: Record, _ b: Record) -> Bool { (a.createdAt, a.id.uuidString) < (b.createdAt, b.id.uuidString) }
 
     func encoded() throws -> Data {
         let encoder = JSONEncoder()
@@ -182,10 +242,87 @@ extension LedgerBackup {
         func count(_ number: Int, _ one: String, _ many: String) -> String { "\(number.formatted()) \(number == 1 ? one : many)" }
         var parts = [count(accounts.count { !isContainer($0) }, "account", "accounts"), count(bills.count, "bill", "bills")]
         if !coins.isEmpty { parts.append(count(coins.count, "coin", "coins")) }
+        if let debts, !debts.isEmpty { parts.append(count(debts.count, "IOU", "IOUs")) }
+        if let coolOffs, !coolOffs.isEmpty { parts.append(count(coolOffs.count, "paused purchase", "paused purchases")) }
         parts.append(count(transactions.count, "entry", "entries"))
         return parts.formatted(.list(type: .and))
     }
     private func isContainer(_ account: AccountRecord) -> Bool { accounts.contains { $0.parentID == account.id } }
+}
+
+// One line per stored property. `ModelContext.commit()` compares these to tell whether a record really changed.
+
+extension LedgerBackup.AccountRecord {
+    init(_ model: Account) {
+        self.init(id: model.id, parentID: model.parent?.id, name: model.name, kind: model.kindRaw, logoName: model.logoName, cardStyle: model.cardStyleRaw,
+                  isSpendable: model.isSpendable, openingBalance: ExactDecimalString(text: model.openingBalanceRaw), sortOrder: model.sortOrder,
+                  isArchived: model.isArchived, createdAt: model.createdAt, updatedAt: model.updatedAt, changedBy: model.lastModifiedByDeviceID)
+    }
+}
+
+extension LedgerBackup.BillRecord {
+    init(_ model: RecurringBill) {
+        self.init(id: model.id, fundingAccountID: model.fundingAccount?.id, name: model.name, category: model.categoryRaw, amount: ExactDecimalString(text: model.amountRaw),
+                  currencyCode: model.currencyCode, billingCycle: model.billingCycleRaw, dueDay: model.dueDay, startDate: model.startDate,
+                  autoLogExpense: model.autoLogExpense, isActive: model.isActive, notes: model.notes, lastLoggedPeriodKey: model.lastLoggedPeriodKey,
+                  sortOrder: model.sortOrder, createdAt: model.createdAt, logoAssetName: model.logoAssetName,
+                  fallbackSymbolName: model.fallbackSymbolName, logoImageData: model.logoImageData, updatedAt: model.updatedAt,
+                  changedBy: model.lastModifiedByDeviceID, periodUpdatedAt: model.periodUpdatedAt)
+    }
+}
+
+extension LedgerBackup.CoinRecord {
+    init(_ model: AssetHolding) {
+        self.init(id: model.id, coinID: model.coinID, symbol: model.symbol, name: model.name, assetClass: model.assetClassRaw,
+                  isWatchlistOnly: model.isWatchlistOnly, sortOrder: model.sortOrder, createdAt: model.createdAt, priceUpdatedAt: model.priceUpdatedAt,
+                  isSamplePrice: model.isSamplePrice, quantity: ExactDecimalString(text: model.quantityRaw), averageBuyPriceUSD: ExactDecimalString(text: model.averageBuyPriceUSDRaw),
+                  realizedPnLUSD: ExactDecimalString(text: model.realizedPnLUSDRaw), currentPriceUSD: ExactDecimalString(text: model.currentPriceUSDRaw),
+                  change24hPercent: model.change24hPercentRaw.map(ExactDecimalString.init(text:)), updatedAt: model.updatedAt, changedBy: model.lastModifiedByDeviceID)
+    }
+}
+
+extension LedgerBackup.TransactionRecord {
+    init(_ model: Transaction) {
+        func exact(_ text: String?) -> ExactDecimalString? { text.map(ExactDecimalString.init(text:)) }
+        self.init(id: model.id, accountID: model.account?.id, destinationAccountID: model.destinationAccount?.id, billID: model.bill?.id,
+                  coinRecordID: model.asset?.id, type: model.typeRaw, date: model.date, createdAt: model.createdAt, note: model.note, tags: model.tags,
+                  referenceNumber: model.referenceNumber, categoryID: model.categoryID, billPeriodKey: model.billPeriodKey, linkID: model.linkID,
+                  amount: ExactDecimalString(text: model.amountRaw), feeAmount: exact(model.feeAmountRaw), feeCurrency: model.feeCurrencyRaw,
+                  assetQuantity: exact(model.assetQuantityRaw), fxRateUsed: exact(model.fxRateUsedRaw), marketFXRate: exact(model.marketFXRateRaw),
+                  previousBalance: exact(model.previousBalanceRaw), reconciledBalance: exact(model.reconciledBalanceRaw), debtEntryID: model.debtEntryID,
+                  debtPortion: exact(model.debtPortionRaw), coolOffItemID: model.coolOffItemID, updatedAt: model.updatedAt, changedBy: model.lastModifiedByDeviceID)
+    }
+}
+
+extension LedgerBackup.DebtPersonRecord {
+    init(_ model: DebtPerson) {
+        self.init(id: model.id, name: model.displayName, aliases: model.matchAliases, contactIdentifier: model.contactIdentifier, isArchived: model.isArchived,
+                  createdAt: model.createdAt, updatedAt: model.updatedAt, changedBy: model.lastModifiedByDeviceID)
+    }
+}
+
+extension LedgerBackup.DebtRecord {
+    init(_ model: DebtEntry) {
+        self.init(id: model.id, personID: model.person?.id, direction: model.directionRaw, principal: ExactDecimalString(text: model.principalAmountRaw), reason: model.reason,
+                  dateLent: model.dateLent, dueDate: model.promisedDueDate, fundingAccountID: model.fundingAccountID, sourceTransactionID: model.sourceTransactionID,
+                  isSettled: model.isSettled, isForgiven: model.isForgiven, notes: model.notes, createdAt: model.createdAt, updatedAt: model.updatedAt,
+                  changedBy: model.lastModifiedByDeviceID)
+    }
+}
+
+extension LedgerBackup.DebtPaymentRecord {
+    init(_ model: DebtPayment) {
+        self.init(id: model.id, debtID: model.entry?.id, amount: ExactDecimalString(text: model.amountRaw), date: model.date, accountID: model.receivedAccountID,
+                  transactionID: model.transactionID, note: model.note, createdAt: model.createdAt, updatedAt: model.updatedAt, changedBy: model.lastModifiedByDeviceID)
+    }
+}
+
+extension LedgerBackup.CoolOffRecord {
+    init(_ model: CoolOffItem) {
+        self.init(id: model.id, title: model.title, estimatedPrice: ExactDecimalString(text: model.estimatedPriceRaw), categoryID: model.categoryRaw,
+                  sourceNote: model.sourceNote, durationHours: model.durationHours, createdAt: model.createdAt, unlockAt: model.unlockAt, status: model.statusRaw,
+                  decidedAt: model.decidedAt, linkedTransactionID: model.linkedTransactionID, updatedAt: model.updatedAt, changedBy: model.lastModifiedByDeviceID)
+    }
 }
 
 // MARK: Reading
@@ -212,7 +349,7 @@ extension LedgerBackup {
     func validate() throws {
         func check(_ condition: Bool, _ reason: @autoclosure () -> String) throws { if !condition { throw BackupError.damaged(reason()) } }
         func isUnique(_ values: [some Hashable]) -> Bool { Set(values).count == values.count }
-        func isNumber(_ text: String?) -> Bool { text.map { $0.count <= 200 && $0.wholeMatch(of: /-?[0-9]+(\.[0-9]+)?/) != nil } ?? true }
+        func isNumber(_ number: ExactDecimalString?) -> Bool { number?.isValid ?? true }
 
         guard version >= 1 else { throw BackupError.damaged("its version isn’t valid") }
         guard baseCurrencyCode == AppDefaults.baseCurrencyCode else { throw BackupError.otherCurrency(baseCurrencyCode) }
@@ -253,14 +390,31 @@ extension LedgerBackup {
             try check(exists(row.coinRecordID, in: coinIDs), "an entry points to a missing coin")
             try check(TransactionType(rawValue: row.type) != nil, "an entry has an unknown type")
             try check(FeeCurrency(rawValue: row.feeCurrency) != nil, "an entry has an unknown fee currency")
-            try check([row.amount, row.feeAmount, row.assetQuantity, row.fxRateUsed, row.marketFXRate, row.previousBalance, row.reconciledBalance]
+            try check([row.amount, row.feeAmount, row.assetQuantity, row.fxRateUsed, row.marketFXRate, row.previousBalance, row.reconciledBalance, row.debtPortion]
                 .allSatisfy(isNumber), "an entry has an unreadable amount")
         }
         try check(rates.allSatisfy { isNumber($0.rate) }, "an exchange rate is unreadable")
 
+        let people = debtPeople ?? [], debts = debts ?? [], payments = debtPayments ?? []
+        try check(isUnique(people.map(\.id)) && isUnique(debts.map(\.id)) && isUnique(payments.map(\.id)), "an IOU appears twice")
+        let peopleIDs = Set(people.map(\.id)), debtIDs = Set(debts.map(\.id)), rowIDs = Set(transactions.map(\.id))
+        try check(debts.allSatisfy { $0.personID.map(peopleIDs.contains) ?? false }, "an IOU has no person")
+        try check(payments.allSatisfy { $0.debtID.map(debtIDs.contains) ?? false }, "a repayment has no IOU")
+        try check(debts.allSatisfy { exists($0.sourceTransactionID, in: rowIDs) } && payments.allSatisfy { exists($0.transactionID, in: rowIDs) }
+            && transactions.allSatisfy { exists($0.debtEntryID, in: debtIDs) }, "an IOU points to a missing entry")
+        try check(debts.allSatisfy { DebtDirection(rawValue: $0.direction) != nil }, "an IOU has an unknown direction")
+        try check(debts.allSatisfy { isNumber($0.principal) } && payments.allSatisfy { isNumber($0.amount) }, "an IOU has an unreadable amount")
+
+        let coolOffs = coolOffs ?? []
+        try check(isUnique(coolOffs.map(\.id)), "a paused purchase appears twice")
+        try check(coolOffs.allSatisfy { CoolOffStatus(rawValue: $0.status) != nil }, "a paused purchase has an unknown status")
+        try check(coolOffs.allSatisfy { isNumber($0.estimatedPrice) }, "a paused purchase has an unreadable amount")
+
         let dates = [createdAt] + accounts.map(\.createdAt) + bills.flatMap { [$0.startDate, $0.createdAt] }
             + coins.flatMap { [$0.createdAt, $0.priceUpdatedAt ?? $0.createdAt] } + transactions.flatMap { [$0.date, $0.createdAt] }
-            + rates.flatMap { [$0.publishedAt, $0.fetchedAt] }
+            + rates.flatMap { [$0.publishedAt, $0.fetchedAt] } + people.map(\.createdAt)
+            + debts.flatMap { [$0.dateLent, $0.dueDate ?? $0.dateLent, $0.createdAt] } + payments.flatMap { [$0.date, $0.createdAt] }
+            + coolOffs.flatMap { [$0.createdAt, $0.unlockAt, $0.decidedAt ?? $0.createdAt] }
         try check(dates.allSatisfy { (Date.distantPast...Date.distantFuture).contains($0) }, "a date is out of range")
     }
 }
@@ -280,6 +434,11 @@ extension LedgerBackup {
         if context.hasChanges { try context.save() }
         do {
             try replaceEverything(in: context)
+            // An older copy must not quietly merge into a newer ledger. The next sync asks which one to keep.
+            try context.fetch(FetchDescriptor<DeletedRecord>()).forEach(context.delete)
+            let identity = try LedgerIdentity.current(in: context)
+            identity.ledgerID = UUID()
+            identity.isPristine = false
             try beforeSaving()
             try context.save()
         } catch {
@@ -288,18 +447,34 @@ extension LedgerBackup {
         }
     }
 
+    /// Ids of the records that are already as they should be. A coin or bill under another id shows as a difference.
+    private static func unchanged<Model, Record: SyncRecord>(_ models: [Model], _ record: (Model) -> Record, _ wanted: [Record]) -> Set<UUID> {
+        let wanted = Dictionary(wanted.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return Set(models.map(record).filter { wanted[$0.id] == $0 }.map(\.id))
+    }
+
+    /// Puts every record in place without saving. Also how a merged ledger reaches the store.
     @MainActor
-    private func replaceEverything(in context: ModelContext) throws {
+    func replaceEverything(in context: ModelContext) throws {
         let oldAccounts = try context.fetch(FetchDescriptor<Account>())
         let oldBills = try context.fetch(FetchDescriptor<RecurringBill>())
         let oldCoins = try context.fetch(FetchDescriptor<AssetHolding>())
         let oldRows = try context.fetch(FetchDescriptor<Transaction>())
         let oldRates = try context.fetch(FetchDescriptor<FXRateSnapshot>())
+        let oldPeople = try context.fetch(FetchDescriptor<DebtPerson>())
+        let oldDebts = try context.fetch(FetchDescriptor<DebtEntry>())
+        let oldPayments = try context.fetch(FetchDescriptor<DebtPayment>())
+        let oldCoolOffs = try context.fetch(FetchDescriptor<CoolOffItem>())
+
+        // Left alone, because linking thousands of rows again takes seconds.
+        let sameRows = Self.unchanged(oldRows, TransactionRecord.init, transactions)
 
         // Unlink first: accounts and coins refuse deletion while anything still points to them.
-        for row in oldRows { row.account = nil; row.destinationAccount = nil; row.bill = nil; row.asset = nil }
+        for row in oldRows where !sameRows.contains(row.id) { row.account = nil; row.destinationAccount = nil; row.bill = nil; row.asset = nil }
         for bill in oldBills { bill.fundingAccount = nil }
         for account in oldAccounts { account.parent = nil }
+        for payment in oldPayments { payment.entry = nil }
+        for debt in oldDebts { debt.person = nil }
 
         /// Matches old records to new ones, deletes the old ones left over, and returns the matches.
         func keep<Model: PersistentModel, Key: Hashable>(_ old: [Model], by key: (Model) -> Key, in keys: some Sequence<Key>) -> [Key: Model] {
@@ -319,6 +494,10 @@ extension LedgerBackup {
         // By coin, not by id: the same coin has another id in another install, and `coinID` is unique too.
         let keptCoins = keep(oldCoins, by: \.coinID, in: coins.map(\.coinID))
         let keptAccounts = keep(oldAccounts, by: \.id, in: accounts.map(\.id))
+        let keptPayments = keep(oldPayments, by: \.id, in: (debtPayments ?? []).map(\.id))
+        let keptDebts = keep(oldDebts, by: \.id, in: (debts ?? []).map(\.id))
+        let keptPeople = keep(oldPeople, by: \.id, in: (debtPeople ?? []).map(\.id))
+        let keptCoolOffs = keep(oldCoolOffs, by: \.id, in: (coolOffs ?? []).map(\.id))
         let keptRates = keep(oldRates, by: \.id, in: rates.map(\.id))
 
         var accountsByID: [UUID: Account] = [:], billsByID: [UUID: RecurringBill] = [:], coinsByID: [UUID: AssetHolding] = [:]
@@ -330,10 +509,12 @@ extension LedgerBackup {
             account.logoName = record.logoName
             if let style = record.cardStyle.flatMap(CardStyle.init) { account.cardStyle = style } else if account.cardStyleRaw != nil { account.cardStyle = .slate }
             account.isSpendable = record.isSpendable
-            account.openingBalance = DecimalStorage.decode(record.openingBalance)
+            account.openingBalance = record.openingBalance.value
             account.sortOrder = record.sortOrder
             account.isArchived = record.isArchived
             account.createdAt = record.createdAt
+            account.updatedAt = record.updatedAt ?? record.createdAt
+            account.lastModifiedByDeviceID = record.changedBy ?? ""
             accountsByID[record.id] = account
         }
         for record in accounts { accountsByID[record.id]?.parent = record.parentID.flatMap { accountsByID[$0] } }
@@ -345,7 +526,7 @@ extension LedgerBackup {
             bill.id = record.id
             bill.name = record.name
             bill.category = BillCategory(rawValue: record.category) ?? .other
-            bill.amount = DecimalStorage.decode(record.amount)
+            bill.amount = record.amount.value
             bill.currencyCode = record.currencyCode
             bill.autoLogExpense = record.autoLogExpense
             bill.isActive = record.isActive
@@ -354,6 +535,9 @@ extension LedgerBackup {
             bill.lastLoggedPeriodKey = record.lastLoggedPeriodKey
             bill.sortOrder = record.sortOrder
             bill.createdAt = record.createdAt
+            bill.updatedAt = record.updatedAt ?? record.createdAt
+            bill.lastModifiedByDeviceID = record.changedBy ?? ""
+            bill.periodUpdatedAt = record.periodUpdatedAt
             bill.logoAssetName = record.logoAssetName
             bill.fallbackSymbolName = record.fallbackSymbolName
             bill.logoImageData = record.logoImageData
@@ -370,46 +554,115 @@ extension LedgerBackup {
             coin.isWatchlistOnly = record.isWatchlistOnly
             coin.sortOrder = record.sortOrder
             coin.createdAt = record.createdAt
+            coin.updatedAt = record.updatedAt ?? record.createdAt
+            coin.lastModifiedByDeviceID = record.changedBy ?? ""
             coin.priceUpdatedAt = record.priceUpdatedAt
             coin.isSamplePrice = record.isSamplePrice
-            coin.quantity = DecimalStorage.decode(record.quantity)
-            coin.averageBuyPriceUSD = DecimalStorage.decode(record.averageBuyPriceUSD)
-            coin.realizedPnLUSD = DecimalStorage.decode(record.realizedPnLUSD)
-            coin.currentPriceUSD = DecimalStorage.decode(record.currentPriceUSD)
-            coin.change24hPercent = DecimalStorage.decode(record.change24hPercent)
+            coin.quantity = record.quantity.value
+            coin.averageBuyPriceUSD = record.averageBuyPriceUSD.value
+            coin.realizedPnLUSD = record.realizedPnLUSD.value
+            coin.currentPriceUSD = record.currentPriceUSD.value
+            coin.change24hPercent = record.change24hPercent?.value
             coinsByID[record.id] = coin
         }
 
-        for record in transactions {
+        for record in transactions where !sameRows.contains(record.id) {
             let row = model(keptRows[record.id]) { Transaction(type: .expense, amount: 0) }
             row.id = record.id
             row.type = TransactionType(rawValue: record.type) ?? .expense
             row.date = record.date
             row.createdAt = record.createdAt
+            row.updatedAt = record.updatedAt ?? record.createdAt
+            row.lastModifiedByDeviceID = record.changedBy ?? ""
             row.note = record.note
             row.tags = record.tags
             row.referenceNumber = record.referenceNumber
             row.categoryID = record.categoryID
             row.billPeriodKey = record.billPeriodKey
             row.linkID = record.linkID
-            row.amount = DecimalStorage.decode(record.amount)
-            row.feeAmount = DecimalStorage.decode(record.feeAmount)
+            row.amount = record.amount.value
+            row.feeAmount = record.feeAmount?.value
             row.feeCurrency = FeeCurrency(rawValue: record.feeCurrency) ?? .base
-            row.assetQuantity = DecimalStorage.decode(record.assetQuantity)
-            row.fxRateUsed = DecimalStorage.decode(record.fxRateUsed)
-            row.marketFXRate = DecimalStorage.decode(record.marketFXRate)
-            row.previousBalance = DecimalStorage.decode(record.previousBalance)
-            row.reconciledBalance = DecimalStorage.decode(record.reconciledBalance)
+            row.assetQuantity = record.assetQuantity?.value
+            row.fxRateUsed = record.fxRateUsed?.value
+            row.marketFXRate = record.marketFXRate?.value
+            row.previousBalance = record.previousBalance?.value
+            row.reconciledBalance = record.reconciledBalance?.value
+            row.debtEntryID = record.debtEntryID
+            row.debtPortion = record.debtPortion?.value
+            row.coolOffItemID = record.coolOffItemID
             row.account = record.accountID.flatMap { accountsByID[$0] }
             row.destinationAccount = record.destinationAccountID.flatMap { accountsByID[$0] }
             row.bill = record.billID.flatMap { billsByID[$0] }
             row.asset = record.coinRecordID.flatMap { coinsByID[$0] }
         }
 
+        var peopleByID: [UUID: DebtPerson] = [:], debtsByID: [UUID: DebtEntry] = [:]
+        for record in debtPeople ?? [] {
+            let person = model(keptPeople[record.id]) { DebtPerson(displayName: record.name) }
+            person.id = record.id
+            person.displayName = record.name
+            person.matchAliases = record.aliases
+            person.contactIdentifier = record.contactIdentifier
+            person.isArchived = record.isArchived
+            person.createdAt = record.createdAt
+            person.updatedAt = record.updatedAt ?? record.createdAt
+            person.lastModifiedByDeviceID = record.changedBy ?? ""
+            peopleByID[record.id] = person
+        }
+        for record in debts ?? [] {
+            let debt = model(keptDebts[record.id]) { DebtEntry(principalAmount: 0, reason: "", dateLent: record.dateLent) }
+            debt.id = record.id
+            debt.direction = DebtDirection(rawValue: record.direction) ?? .owedToMe
+            debt.principalAmount = record.principal.value
+            debt.reason = record.reason
+            debt.dateLent = record.dateLent
+            debt.promisedDueDate = record.dueDate
+            debt.fundingAccountID = record.fundingAccountID
+            debt.sourceTransactionID = record.sourceTransactionID
+            debt.isSettled = record.isSettled
+            debt.isForgiven = record.isForgiven
+            debt.notes = record.notes
+            debt.createdAt = record.createdAt
+            debt.updatedAt = record.updatedAt ?? record.createdAt
+            debt.lastModifiedByDeviceID = record.changedBy ?? ""
+            debt.person = record.personID.flatMap { peopleByID[$0] }
+            debtsByID[record.id] = debt
+        }
+        for record in debtPayments ?? [] {
+            let payment = model(keptPayments[record.id]) { DebtPayment(amount: 0, date: record.date) }
+            payment.id = record.id
+            payment.amount = record.amount.value
+            payment.date = record.date
+            payment.receivedAccountID = record.accountID
+            payment.transactionID = record.transactionID
+            payment.note = record.note
+            payment.createdAt = record.createdAt
+            payment.updatedAt = record.updatedAt ?? record.createdAt
+            payment.lastModifiedByDeviceID = record.changedBy ?? ""
+            payment.entry = record.debtID.flatMap { debtsByID[$0] }
+        }
+
+        for record in coolOffs ?? [] {
+            let item = model(keptCoolOffs[record.id]) { CoolOffItem(title: record.title, estimatedPricePHP: 0) }
+            item.id = record.id
+            item.title = record.title
+            item.estimatedPricePHP = record.estimatedPrice.value
+            item.categoryRaw = record.categoryID
+            item.sourceNote = record.sourceNote
+            item.durationHours = record.durationHours
+            item.createdAt = record.createdAt
+            item.unlockAt = record.unlockAt
+            item.restoreDecision(statusRaw: record.status, decidedAt: record.decidedAt, linkedTransactionID: record.linkedTransactionID)
+            item.notificationIdentifier = CoolOffReminder.identifier(for: record.id)
+            item.updatedAt = record.updatedAt ?? record.createdAt
+            item.lastModifiedByDeviceID = record.changedBy ?? ""
+        }
+
         // A stored rate is never edited, so one that is already here is already right, except for its age.
         for record in rates {
             let rate = model(keptRates[record.id]) {
-                FXRateSnapshot(rate: DecimalStorage.decode(record.rate), source: record.source, publishedAt: record.publishedAt, fetchedAt: record.fetchedAt)
+                FXRateSnapshot(rate: record.rate.value, source: record.source, publishedAt: record.publishedAt, fetchedAt: record.fetchedAt)
             }
             rate.id = record.id
             rate.baseCurrencyCode = record.baseCurrencyCode

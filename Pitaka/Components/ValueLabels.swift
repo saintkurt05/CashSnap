@@ -90,3 +90,16 @@ struct TagLabel: View {
             .background(color.opacity(0.12), in: .rect(cornerRadius: 5))
     }
 }
+
+/// An icon right beside its text. Lists otherwise give icons a wide column. The largest text sizes need the room for the words.
+struct CompactLabelStyle: LabelStyle {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+            if !typeSize.isAccessibilitySize { configuration.icon }
+            configuration.title
+        }
+    }
+}
+extension LabelStyle where Self == CompactLabelStyle { static var compact: CompactLabelStyle { CompactLabelStyle() } }

@@ -16,7 +16,7 @@ struct MonthReviewSheet: View {
     var body: some View {
         let review = MonthReview(transactions, month: month)
         NavigationStack {
-            List {
+            GroupedList {
                 Group {
                     Section { stepper(review) }.listSectionSpacing(.compact)
                     if review.totals.isEmpty {
@@ -37,6 +37,7 @@ struct MonthReviewSheet: View {
             .sensoryFeedback(.selection, trigger: month)
             .sensoryFeedback(.selection, trigger: checks)
         }
+        .sheetSize()
     }
 
     private func monthName(_ date: Date) -> String { date.formatted(.dateTime.month(.wide).year()) }

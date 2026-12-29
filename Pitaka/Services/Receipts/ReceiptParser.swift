@@ -8,6 +8,7 @@ struct ReceiptParser: Sendable {
 
     func parse(_ rawLines: [String]) -> ParsedReceipt {
         let lines = rawLines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if let landbank = LandbankMessageParser(calendar: calendar, now: now).parse(lines) { return landbank }
         let provider = provider(in: lines)
         let money = money(in: lines)
         let reference = reference(in: lines)
@@ -23,7 +24,45 @@ struct ReceiptParser: Sendable {
         return ParsedReceipt(
             provider: provider, amount: money.amount, fee: money.fee, referenceNumber: reference,
             recipientOrMerchant: cashIn == nil ? recipient(in: lines, received: type == "income") : sender(in: lines), transactionDate: date, suggestedType: type,
-            destination: destination, cashIn: cashIn, confidence: money.amount == nil ? .low : isComplete ? .high : .partial, rawLines: rawLines)
+            destination: destination, cashIn: cashIn, confidence: money.amount == nil ? .low : isComplete ? .high : .partial, rawLines: rawLines,
+            messages: messages(in: lines),
+            destinationAccount: type == "transfer" ? lines.lazy.compactMap { $0.firstMatch(of: /^(account|mobile)\s+(number|no)\b[.:\s]*(?<number>[\dXx*•][\dXx*•\s\-]{6,})/.ignoresCase()).map { $0.number.filter { !$0.isWhitespace && $0 != "-" } } }.first : nil,
+            sumsAgree: money.isConsistent)
+    }
+
+    // MARK: Text threads
+
+    /// Splits a screenshot of Messages into its payments, so one message's amount never meets another's reference.
+    /// Each block is the sender, the time above it and the message on one line. Empty when there are fewer than two.
+    private func messages(in lines: [String]) -> [String] {
+        let start = /\byou(\s+have|.ve)?\s+(successfully\s+)?(paid|sent|received|transferred|withdrawn|withdrew)\b|\b(payment|purchase|transfer|withdrawal)\s+of\s+(₱|php)/.ignoresCase()
+        var found: [(day: String?, text: String)] = [], day: String?, isOpen = false, payments = 0
+        for (index, line) in lines.enumerated() {
+            if line.count < 32, line.contains(/\d{1,2}:\d{2}(\s*[ap]\.?m\.?)?$/.ignoresCase()), messageDate(line) != nil {
+                (day, isOpen) = (line, false)
+                continue
+            }
+            if line.contains(/^(text message|imessage)\b/.ignoresCase()) { continue }
+            let words = line.replacing(/\s+/, with: " ")
+            // "You" may end one row and "paid" begin the next.
+            let begins = (words + " " + (lines.dropFirst(index + 1).first ?? "")).firstRange(of: start).map { words.count > (words + " ").distance(from: words.startIndex, to: min($0.lowerBound, words.endIndex)) } ?? false
+            if begins, !isOpen || found.last.map({ reference(in: [$0.text]) != nil }) == true {
+                found.append((day, words))
+                (isOpen, payments) = (true, payments + 1)
+            } else if isOpen {
+                found[found.count - 1].text += " " + words
+            } else if line.contains(/(₱|\bphp)\s?\d/.ignoresCase()) {
+                found.append((day, words))
+                isOpen = true
+            }
+        }
+        guard payments > 1 else { return [] }
+        let sender = provider(in: lines)
+        return found.map { message in
+            let name = sender != .unknown && provider(in: [message.text]) == .unknown ? sender.name : nil
+            // Nothing says when the top one came, and part of it may be scrolled away.
+            return [name, message.day, message.day == nil ? "… " + message.text : message.text].compactMap { $0 }.joined(separator: "\n")
+        }
     }
 
     // MARK: Who and what kind
@@ -53,6 +92,8 @@ struct ReceiptParser: Sendable {
             if !Self.isAboutDestination(line), !isValue, let provider = ParsedReceipt.Provider.named(in: line) { return provider }
         }
         if lines.contains(where: { $0.contains(/\bexpress send\b/.ignoresCase()) }) { return .gcash }
+        // Maya's payment texts start this way and don't always name it.
+        if lines.contains(where: { $0.contains(/\bsuccess!\s+you\s+paid\s+php/.ignoresCase()) }) { return .maya }
         return .unknown
     }
 
@@ -94,7 +135,7 @@ struct ReceiptParser: Sendable {
     /// "You received P500.00 from …" A message states each figure in a sentence, not in columns.
     private func moneyInMessage(_ lines: [String]) -> Money? {
         let text = lines.joined(separator: " ")
-        let main = text.firstMatch(of: /\byou(\s+have|.ve)?\s+(successfully\s+)?(received|sent|paid|transferred|withdrawn|withdrew)\s+(a\s+)?([a-z]+\s+of\s+)?(₱|php|p)\s?[\d.,]*\d/.ignoresCase()).map { String($0.0) }
+        let main = text.firstMatch(of: /\byou(\s+have|.ve)?\s+(successfully\s+)?(received|sent|paid|transferred|withdrawn|withdrew)\s+(a\s+)?([a-z]+\s+of\s+)?(₱|php|p)\s?[\d.,]*\d(?![\d.,]|\s+\d)/.ignoresCase()).map { String($0.0) }
             ?? text.firstMatch(of: /\b(payment|purchase|transfer|withdrawal|cash[\s-]?in)\s+of\s+(₱|php|p)\s?[\d.,]*\d/.ignoresCase()).map { String($0.0) }
             ?? text.firstMatch(of: /\b(debited|credited|charged)\s+(with|by|for|of)?\s*(₱|php|p)\s?[\d.,]*\d/.ignoresCase()).map { String($0.0) }
             ?? text.firstMatch(of: /(?<sum>(₱|php|\bp)\s?[\d.,]*\d)\s+(has been|have been|was|is|were)\s+(successfully\s+)?(debited|credited|charged|sent|transferred|withdrawn|paid)\b/.ignoresCase()).map { String($0.sum) }
@@ -126,7 +167,7 @@ struct ReceiptParser: Sendable {
             let isFee = !isTotal && line.contains(/\b(fees?|service charge|charges?)\b/.ignoresCase())
             let isAmount = !isTotal && !isFee && line.contains(/\bamount\b|\b(sent|paid|received|transferred)\b[^\d]*(₱|php|p\s?\d)/.ignoresCase())
             guard isTotal || isFee || isAmount else {
-                if Self.isOnlyMoney(line), let value = amount(in: line) { unlabelled.append(value) }
+                if let sum = Self.loneMoney(line), let value = amount(in: sum) { unlabelled.append(value) }
                 continue
             }
             var value = amount(in: line, isLabelled: true)
@@ -170,12 +211,20 @@ struct ReceiptParser: Sendable {
         line.wholeMatch(of: /[-+−]?\s*(₱|php|p|f|#)?\s*[-+−]?\s*\d[\d.,\s]*(php)?/.ignoresCase()) != nil && line.contains(/₱|php|[.,]\d{2}$/.ignoresCase())
     }
 
+    /// The amount in a row with nothing else but the odd letter Vision sees in a logo: "-₱90.00  m".
+    private static func loneMoney(_ line: String) -> String? {
+        let columns = line.split(separator: /\s{2,}/).map(String.init)
+        guard columns.filter({ $0.count > 2 }).count == 1, let sum = columns.first(where: { $0.count > 2 }), isOnlyMoney(sum) else { return nil }
+        return sum
+    }
+
     /// The last amount in a row, because values sit on the right. Without a label it needs centavos or a peso sign.
     private func amount(in line: String, isLabelled: Bool = false) -> Decimal? {
         let withCents = line.matches(of: /(?:^|[^\d.,\/:])(?<whole>\d{1,3}([.,]\s?\d{3})+|\d+)[.,]\s?(?<cents>\d{2})(?![\d\/:]|[.,]\d|\s*[ap]\.?m\b)/.ignoresCase())
             .map { (String($0.whole), String($0.cents)) }
         if let last = withCents.last { return Self.decimal(last.0, last.1) }
-        let whole = line.matches(of: /(₱|php|\bp)\s?(?<whole>\d{1,3}(,\d{3})+|\d+)(?![\d.,])/.ignoresCase()).map { String($0.whole) }
+        // "PHP5 00" lost its point or a digit, so it is no amount at all. A day of the month after it is fine.
+        let whole = line.matches(of: /(₱|php|\bp)\s?(?<whole>\d{1,3}(,\d{3})+|\d+)(?![\d.,]|\s\d{2}\b(?!\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|[:\/\-]))/.ignoresCase()).map { String($0.whole) }
         if let last = whole.last { return Self.decimal(last, "00") }
         guard isLabelled, let match = line.firstMatch(of: /(?:^|[:\s])(?<whole>\d{1,3}(,\d{3})+|\d{1,6})$/) else { return nil }
         return Self.decimal(String(match.whole), "00")
@@ -210,8 +259,9 @@ struct ReceiptParser: Sendable {
     private static func code(in text: String) -> String? {
         let column = text.trimmingCharacters(in: .whitespaces).split(separator: /\s{2,}/).first.map(String.init) ?? ""
         // The date often shares the row.
-        let end = column.firstRange(of: /\s*\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d{1,2}\b|\s\d{1,2}\/\d{1,2}\/\d{2,4}|\s\d{4}-\d{2}-\d{2}/.ignoresCase())?.lowerBound ?? column.endIndex
-        guard let match = String(column[..<end]).prefixMatch(of: /[A-Z0-9]+([ \-][A-Z0-9]+)*/) else { return nil }
+        let end = column.firstRange(of: /\s*\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d{1,2}\b|(^|\s)\d{1,2}\/\d{1,2}\/\d{2,4}|(^|\s)\d{4}-\d{2}-\d{2}/.ignoresCase())?.lowerBound ?? column.endIndex
+        // Later groups need a digit or capitals, so "261227ABcd22F7 using Maya" stops at the code.
+        guard let match = String(column[..<end]).prefixMatch(of: /[A-Za-z0-9]+([ \-]([A-Z0-9]+|[A-Za-z]*\d[A-Za-z0-9]*)\b)*/) else { return nil }
         let code = String(match.0).replacingOccurrences(of: " ", with: "")
         return code.count >= 6 && code.count <= 40 && code.filter(\.isNumber).count >= 4 ? code : nil
     }
@@ -219,7 +269,7 @@ struct ReceiptParser: Sendable {
     // MARK: Date
 
     /// Never in the future. The clock in the status bar is ignored, since a time counts only beside or below the date.
-    private func date(in lines: [String]) -> Date? {
+    func date(in lines: [String]) -> Date? {
         for (index, line) in lines.enumerated() {
             guard let (days, rest) = day(in: line) else { continue }
             let clock = time(in: rest, needsMeridiem: false)
@@ -234,30 +284,38 @@ struct ReceiptParser: Sendable {
                 if calendar.isDate(date, inSameDayAs: now) { return now }
             }
         }
-        // Messages heads a text with "Today 14:40".
-        for line in lines {
-            guard let match = line.prefixMatch(of: /(?<day>today|yesterday)\b,?\s*(at\s+)?/.ignoresCase()),
-                  let clock = time(in: String(line[match.range.upperBound...]), needsMeridiem: false),
-                  let day = calendar.date(byAdding: .day, value: match.day.lowercased() == "today" ? 0 : -1, to: now),
-                  let date = calendar.date(bySettingHour: clock.hour, minute: clock.minute, second: 0, of: day), date <= now else { continue }
-            return date
-        }
-        return nil
+        return lines.lazy.compactMap(messageDate).first
+    }
+
+    /// The time Messages puts above a text: "Today 10:15", "Thursday 22:19", "Thu, Dec 24 at 10:19 PM".
+    private func messageDate(_ line: String) -> Date? {
+        let head = /(?<name>today|yesterday|(sun|mon|tue|wed|thu|fri|sat)[a-z]*)?\b,?\s*((?<month>(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\s+(?<day>\d{1,2})|(?<day2>\d{1,2})\s+(?<month2>(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*))?,?\s*(at\s+)?(?=\d{1,2}[:.]\d{2})/.ignoresCase()
+        guard let match = line.prefixMatch(of: head), let clock = time(in: String(line[match.range.upperBound...]), needsMeridiem: false) else { return nil }
+        var parts = DateComponents(hour: clock.hour, minute: clock.minute)
+        if let month = match.month ?? match.month2, let day = match.day ?? match.day2 {
+            (parts.month, parts.day) = (Self.month(month), Int(day))
+        } else if let name = match.name?.lowercased() {
+            if name == "today" || name == "yesterday" {
+                guard let day = calendar.date(byAdding: .day, value: name == "today" ? 0 : -1, to: now),
+                      let date = calendar.date(bySettingHour: clock.hour, minute: clock.minute, second: 0, of: day), date <= now else { return nil }
+                return date
+            }
+            parts.weekday = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].firstIndex(of: String(name.prefix(3))).map { $0 + 1 }
+        } else { return nil }
+        // The latest one that has already happened.
+        return calendar.nextDate(after: now, matching: parts, matchingPolicy: .strict, direction: .backward)
     }
 
     /// Possible days, likeliest first, and the text after them.
     private func day(in line: String) -> ([DateComponents], String)? {
-        func month(_ name: Substring) -> Int? {
-            ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].firstIndex(of: name.prefix(3).lowercased()).map { $0 + 1 }
-        }
         func parts(_ year: Substring, _ month: Int?, _ day: Substring) -> DateComponents {
             DateComponents(year: Int(year), month: month, day: Int(day))
         }
         if let m = line.firstMatch(of: /\b(?<month>(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\.?\s*(?<day>\d{1,2})\s*[,.]?\s*(?<year>20\d{2})/.ignoresCase()) {
-            return ([parts(m.year, month(m.month), m.day)], String(line[m.range.upperBound...]))
+            return ([parts(m.year, Self.month(m.month), m.day)], String(line[m.range.upperBound...]))
         }
         if let m = line.firstMatch(of: /\b(?<day>\d{1,2})[\s\-]*(?<month>(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\.?[\s,\-]*(?<year>20\d{2})/.ignoresCase()) {
-            return ([parts(m.year, month(m.month), m.day)], String(line[m.range.upperBound...]))
+            return ([parts(m.year, Self.month(m.month), m.day)], String(line[m.range.upperBound...]))
         }
         if let m = line.firstMatch(of: /\b(?<year>20\d{2})[\-\/](?<month>\d{1,2})[\-\/](?<day>\d{1,2})/) {
             return ([parts(m.year, Int(m.month), m.day)], String(line[m.range.upperBound...]))
@@ -267,6 +325,10 @@ struct ReceiptParser: Sendable {
             return ([parts(m.year, Int(m.a), m.b), parts(m.year, Int(m.b), m.a)], String(line[m.range.upperBound...]))
         }
         return nil
+    }
+
+    private static func month(_ name: Substring) -> Int? {
+        ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].firstIndex(of: name.prefix(3).lowercased()).map { $0 + 1 }
     }
 
     private func time(in text: String, needsMeridiem: Bool) -> (hour: Int, minute: Int)? {
@@ -283,7 +345,7 @@ struct ReceiptParser: Sendable {
 
     /// "You received P500.00 from ECPay."
     private func sender(in lines: [String]) -> String? {
-        lines.joined(separator: " ").firstMatch(of: /\b(received|credited)\b.*?(₱|php|\bp)\s?[\d.,]*\d(\s+of\s+\w+)?.*?\s+from\s+(?<name>.+?)(\.\s|\.$|\s+(on|with|via)\b|$)/.ignoresCase())
+        lines.joined(separator: " ").firstMatch(of: /\b(received|credited)\b.*?(₱|php|\bp)\s?[\d.,]*\d(\s+of\s+\w+)?.*?\s+from\s+(?<name>.+?)(\.\s|\.$|\s+(on|with|via|(in|into|to)\s+your)\b|$)/.ignoresCase())
             .flatMap { Self.name(String($0.name)) }
     }
 
@@ -310,7 +372,7 @@ struct ReceiptParser: Sendable {
         if received, let name = sender(in: lines) { return name }
         // "You have sent ₱500.00 to JUAN D."
         for line in lines {
-            if let m = line.firstMatch(of: /\b(sent|paid|transferred)\b.*\d.*?\bto\s+(?<name>.+?)(\s+(on|with|using|via|from|through|thru|ref)\b.*|\.(\s.*)?)?$/.ignoresCase()),
+            if let m = line.firstMatch(of: /\b(sent|paid|transferred)\b.*?\d.*?\b(to|at)\s+(?<name>.+?)(\s+(on|with|using|via|from|through|thru|ref)\b.*|\.(\s.*)?)?$/.ignoresCase()),
                let name = Self.name(String(m.name)) { return name }
         }
         // "A purchase of PHP 300.00 at MERCURY DRUG was charged to …"
@@ -322,6 +384,10 @@ struct ReceiptParser: Sendable {
         for (line, next) in zip(lines, lines.dropFirst()) where Self.isMobileNumber(next) {
             if let name = Self.name(line) { return name }
         }
+        // Maya's purchase screen: "-₱90.00", then the shop.
+        for (line, next) in zip(lines, lines.dropFirst()) where Self.loneMoney(line)?.contains(/^\s*[-−–]/) == true {
+            if let name = Self.name(next) { return name }
+        }
         return nil
     }
 
@@ -332,7 +398,7 @@ struct ReceiptParser: Sendable {
         let column = text.split(separator: /\s{2,}/).first.map(String.init) ?? ""
         let name = column.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ":-–")))
         guard name.filter(\.isLetter).count >= 2, name.count <= 60, !isMobileNumber(name), !isOnlyMoney(name),
-              !name.contains(/^(amount|total|fee|ref|reference|date|account|express send|sent|successful|success|completed|bank|name|number|via|details|mobile)\b/.ignoresCase())
+              !name.contains(/^(amount|total|fee|ref|reference|date|account|express send|sent|successful|success|completed|processing|pending|bank|name|number|via|details|mobile)\b/.ignoresCase())
         else { return nil }
         return name
     }

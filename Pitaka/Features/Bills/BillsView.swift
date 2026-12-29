@@ -21,7 +21,7 @@ struct BillsView: View {
         let active = bills.filter(\.isActive)
         let due = DueBill.unpaid(bills, through: .now, rate: market.usdRate)
         NavigationStack {
-            List {
+            GroupedList {
                 Group {
                     if bills.isEmpty {
                         empty
@@ -84,7 +84,8 @@ struct BillsView: View {
         if !bills.isEmpty {
             Section(muted: title) {
                 ForEach(bills) { bill in
-                    Button { editing = EditorRequest(bill: bill) } label: { BillRow(bill: bill, rate: market.usdRate) }
+                    Button { editing = EditorRequest(bill: bill) } label: { BillRow(bill: bill, rate: market.usdRate).contentShape(.rect) }
+                        .rowButtonStyle()
                         .foregroundStyle(.primary)
                         .accessibilityHint("Edits this bill")
                 }

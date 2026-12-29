@@ -8,7 +8,7 @@ struct ParsedReceipt: Sendable, Equatable {
     /// Your own money going into your own wallet: paid in cash at a store or kiosk, or from a linked account.
     enum CashIn: Sendable { case overTheCounter, linked }
 
-    let provider: Provider
+    var provider: Provider
     /// Without the fee.
     let amount: Decimal?
     let fee: Decimal?
@@ -18,10 +18,16 @@ struct ParsedReceipt: Sendable, Equatable {
     /// "expense", "transfer", or "income" for money received.
     let suggestedType: String
     /// The wallet or bank the money went to, when it is one of ours. Equal to `provider` for a cash-in.
-    let destination: Provider?
+    var destination: Provider?
     let cashIn: CashIn?
     let confidence: Confidence
     let rawLines: [String]
+    /// A screenshot of a text thread holds several payments: one block each, ready for the brain dump. Otherwise empty.
+    var messages: [String] = []
+    /// The receiving account or mobile number as printed, possibly masked.
+    var destinationAccount: String?
+    /// False when the amount, fee and total disagree.
+    var sumsAgree = true
 }
 
 extension ParsedReceipt.Provider {

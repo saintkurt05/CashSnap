@@ -36,6 +36,16 @@ import Testing
         try ledger.save(TransactionDraft(type: .transfer, amount: 300, account: wallet, destinationAccount: savings, feeAmount: 15))
         try ledger.save(TransactionDraft(type: .fee, amount: 5, account: savings))
         try ledger.reconcile(savings, actualBalance: d("290.123456789"), note: "\(m) check")
+        let debts = DebtLedgerService(context: context)
+        let loan = try debts.save(DebtDraft(personName: "\(m) Juan", contactIdentifier: "\(m)-contact", amount: d("1500.5"), reason: "\(m) split", dueDate: .now, account: cash, notes: "\(m) note"))
+        try debts.repay(loan, amount: 500, account: wallet, note: "\(m) part")
+        try debts.update(try #require(loan.person), name: "\(m) Juan", aliases: ["\(m) DELA CRUZ", "B"], isSuggested: false)
+        try debts.setForgiven(true, try debts.save(DebtDraft(direction: .iOwe, personName: "\(m) Mia", amount: 80)))
+        try debts.split(TransactionDraft(type: .expense, amount: 90, account: cash, note: "\(m) dinner"), shares: [DebtShare(name: "\(m) Paolo", amount: 30)])
+        let bought = CoolOffItem(title: "\(m) shoes", estimatedPricePHP: d("4995.123456789012345678"), sourceNote: "\(m) mall", duration: .days7), skipped = CoolOffItem(title: "\(m) lamp", estimatedPricePHP: 9)
+        context.insert(bought); context.insert(skipped)
+        skipped.skip()
+        try ledger.save(TransactionDraft(type: .expense, amount: 11, account: cash, note: "\(m) shoes", coolOffItemID: bought.id))
         let one = try ledger.watch(coinID: "\(m)-one", symbol: "\(m)1", name: "\(m) One", assetClass: .stablecoin)
         let two = try ledger.watch(coinID: "\(m)-two", symbol: "\(m)2", name: "\(m) Two")
         try ledger.save(TransactionDraft(type: .cryptoBuy, amount: 640, account: wallet, asset: one, assetQuantity: d("10.123456789012345678"), feeAmount: d("0.1"), feeCurrency: .token, fxRateUsed: d("64.5"), marketFXRate: 63))
@@ -172,6 +182,12 @@ import Testing
         #expect(try balances(in: empty) == money)
         try file.restore(into: empty)
         #expect(try contents(of: empty) == before)
+        // A file from before IOUs existed still opens, and leaves none behind.
+        var old = before
+        old.version = 1; old.debtPeople = nil; old.debts = nil; old.debtPayments = nil; old.coolOffs = nil
+        for index in old.transactions.indices { old.transactions[index].debtEntryID = nil; old.transactions[index].debtPortion = nil; old.transactions[index].coolOffItemID = nil }
+        try LedgerBackup.read(old.encoded()).restore(into: empty)
+        #expect(try empty.fetchCount(FetchDescriptor<DebtEntry>()) == 0 && balances(in: empty) == money)
         _ = (container, emptyContainer)
     }
 
@@ -189,6 +205,7 @@ import Testing
         // Still a working ledger: deny rules and links are intact.
         try SeedData.eraseEverything(in: other)
         #expect(try other.fetchCount(FetchDescriptor<Pitaka.Transaction>()) == 0)
+        #expect(try other.fetchCount(FetchDescriptor<DebtPerson>()) + other.fetchCount(FetchDescriptor<DebtEntry>()) + other.fetchCount(FetchDescriptor<DebtPayment>()) + other.fetchCount(FetchDescriptor<CoolOffItem>()) == 0)
         _ = (container, otherContainer)
     }
 
@@ -270,6 +287,8 @@ import Testing
             { $0.accounts[0].kind = "vault" }, { $0.accounts[0].cardStyle = "neon" }, { $0.bills[0].category = "x" }, { $0.bills[0].billingCycle = "x" },
             { $0.coins[0].assetClass = "x" }, { $0.transactions[0].type = "x" }, { $0.transactions[0].feeCurrency = "x" },
             { $0.bills[0].dueDay = 32 }, { $0.transactions[0].amount = "12abc" }, { $0.transactions[0].feeAmount = "" }, { $0.coins[0].quantity = "NaN" },
+            { $0.debts?[0].personID = UUID() }, { $0.debts?[0].direction = "x" }, { $0.debts?[0].principal = "x" }, { $0.debtPayments?[0].debtID = nil },
+            { let debts = $0.debts ?? []; $0.debts = debts + debts }, { $0.coolOffs?[0].status = "x" }, { $0.coolOffs?[0].estimatedPrice = "x" }, { $0.transactions[0].debtEntryID = UUID() },
             { $0.transactions[0].date = Date(timeIntervalSinceReferenceDate: 1e300) },
         ]
         let target = try emptyLedger()

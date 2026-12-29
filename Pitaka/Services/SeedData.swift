@@ -54,6 +54,12 @@ enum SeedData {
 
     static func eraseEverything(in context: ModelContext) throws {
         // Order matters: accounts and coins refuse deletion while transactions or pockets use them.
+        // Their IOUs and repayments go with them.
+        try context.fetch(FetchDescriptor<DebtPerson>()).forEach(context.delete)
+        try context.fetch(FetchDescriptor<CoolOffItem>()).forEach(context.delete)
+        // A fresh ledger, not one with everything deleted: erasing here must never empty the other device.
+        try context.fetch(FetchDescriptor<DeletedRecord>()).forEach(context.delete)
+        try context.fetch(FetchDescriptor<LedgerIdentity>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<Transaction>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<RecurringBill>()).forEach(context.delete)
         try context.save()

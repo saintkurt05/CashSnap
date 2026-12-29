@@ -14,7 +14,8 @@ import Testing
                 #expect(ratio >= 4.5, "\(name) on \(place) is \(ratio)")
             }
         }
-        #expect(contrast(.white, AppTheme.actionUI, mode) >= 4.5)
+        #expect(contrast(AppTheme.inkUI, AppTheme.raisedUI, mode) >= 4.5)
+        for fill in [AppTheme.actionUI, AppTheme.gainFillUI, AppTheme.lossFillUI] { #expect(contrast(.white, fill, mode) >= 4.5) }
         // Rows must stand apart from the canvas, and the filled button from both.
         #expect(contrast(AppTheme.surfaceUI, AppTheme.canvasUI, mode) >= 1.07)
         #expect(contrast(AppTheme.actionUI, AppTheme.surfaceUI, mode) >= 3)

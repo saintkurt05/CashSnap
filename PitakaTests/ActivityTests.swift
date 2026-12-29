@@ -93,7 +93,7 @@ import Testing
         #expect(try result().totals.spent == 15 && result(ActivityFilter(period: .lastMonth)).totals.spent == 6)
 
         let row = try sorted(f)[0]
-        try f.ledger.updateDetails(of: row, note: "Taxi", tags: [], reference: "")
+        try f.ledger.save(TransactionDraft(type: .expense, amount: row.amount, date: row.date, account: cash, note: "Taxi"), editing: row)
         #expect(try result(ActivityFilter(search: "taxi"), revision: 1).count == 1)
         try f.ledger.delete(row)
         #expect(try result(revision: 1).count == 3)

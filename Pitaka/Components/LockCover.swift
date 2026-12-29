@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 extension View {
     /// Covers this whole scene while `lock` is locked, including any open sheet.
@@ -10,6 +9,68 @@ extension View {
     }
 }
 
+#if os(macOS)
+/// A window of its own, laid over the main one: an open sheet sits above anything drawn in it, and takes its clicks.
+private struct LockWindow: NSViewRepresentable {
+    let lock: AppLock
+    let isCovered: Bool
+    let appearance: AppAppearance
+
+    func makeNSView(context: Context) -> Anchor { Anchor(lock: lock) }
+    func updateNSView(_ view: Anchor, context: Context) { view.isCovered = isCovered }
+    static func dismantleNSView(_ view: Anchor, coordinator: ()) { view.isCovered = false }
+
+    final class Cover: NSWindow {
+        override var canBecomeKey: Bool { true }
+    }
+
+    final class Anchor: NSView {
+        private let lock: AppLock
+        private var cover: Cover?
+        private var resizing: Task<Void, Never>?
+        var isCovered = false { didSet { if isCovered != oldValue { apply() } } }
+
+        init(lock: AppLock) {
+            self.lock = lock
+            super.init(frame: .zero)
+        }
+        @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            apply()
+        }
+
+        private func apply() {
+            guard isCovered, let window else {
+                resizing?.cancel()
+                if let cover { window?.removeChildWindow(cover); cover.orderOut(nil) }
+                cover = nil
+                window?.sheets.forEach { $0.alphaValue = 1 }
+                return
+            }
+            guard cover == nil else { return }
+            let new = Cover(contentRect: window.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            new.isReleasedWhenClosed = false
+            new.isOpaque = false
+            new.backgroundColor = .clear
+            // Rounded like the window underneath.
+            new.contentView = NSHostingView(rootView: LockScreen(lock: lock).clipShape(.rect(cornerRadius: 16)))
+            new.setAccessibilityModal(true)
+            window.sheets.forEach { $0.alphaValue = 0 }
+            window.addChildWindow(new, ordered: .above)
+            new.makeKeyAndOrderFront(nil)
+            cover = new
+            resizing = Task { [weak self] in
+                for await _ in NotificationCenter.default.notifications(named: NSWindow.didResizeNotification, object: window).map({ _ in () }) {
+                    guard let self, let window = self.window else { return }
+                    self.cover?.setFrame(window.frame, display: true)
+                }
+            }
+        }
+    }
+}
+#else
 /// Sheets sit above any SwiftUI overlay, so the lock screen gets a window of its own.
 private struct LockWindow: UIViewRepresentable {
     let lock: AppLock
@@ -61,6 +122,7 @@ private struct LockWindow: UIViewRepresentable {
         }
     }
 }
+#endif
 
 struct LockScreen: View {
     let lock: AppLock

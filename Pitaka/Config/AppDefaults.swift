@@ -20,6 +20,13 @@ enum AppDefaults {
     /// One-tap fees on the Transfer sheet, in the base currency.
     static let transferFeePresets: [Decimal] = [0, 15, 25]
 
+    /// When you get paid, until you choose something else under Safe to spend.
+    /// Also `.monthly(day: 31)` for the last day, or `.biweekly(anchor:)` with the date of any payday.
+    static let payday = PaydaySchedule.kinsenas
+
+    /// Below this much a day, in the base currency, Safe to spend says money is tight.
+    static let tightDailyPace: Decimal = 200
+
     /// How far ahead Overview lists upcoming bills.
     static let upcomingBillDays = 7
 
@@ -41,6 +48,9 @@ enum AppDefaults {
             PocketSeed("GSave", isSpendable: false),
         ]),
     ]
+
+    /// Other names the brain dump accepts for an account above. Lowercase.
+    static let accountNicknames: [String: [String]] = ["Landbank": ["lbp"], "Maya": ["paymaya"]]
 
     // MARK: Coins
 
@@ -94,15 +104,15 @@ enum AppDefaults {
     /// "grab food" is food and "grab" is transport. Categories also answer to their own name.
     static let categoryKeywords: [String: [String]] = [
         "food": ["lunch", "breakfast", "dinner", "brunch", "snack", "merienda", "coffee", "kape", "milk tea", "restaurant", "jollibee", "mcdo", "mcdonald's",
-                 "starbucks", "grab food", "grabfood", "foodpanda", "almusal", "tanghalian", "hapunan", "ulam", "kain", "samgyup", "pizza", "burger", "cake", "beer"],
-        "groceries": ["grocery", "supermarket", "palengke", "market", "bigas", "rice", "sm supermarket", "puregold", "robinsons", "sari sari", "tubig", "eggs"],
-        "transport": ["grab", "angkas", "joyride", "move it", "jeep", "jeepney", "tricycle", "trike", "bus", "taxi", "mrt", "lrt", "beep", "pamasahe", "fare",
-                      "gas", "gasoline", "diesel", "parking", "toll", "easytrip", "autosweep", "commute"],
+                 "starbucks", "grab food", "grabfood", "foodpanda", "almusal", "tanghalian", "hapunan", "ulam", "kain", "kumain", "kfc", "chowking", "mang inasal", "samgyup", "pizza", "burger", "cake", "beer"],
+        "groceries": ["grocery", "supermarket", "palengke", "market", "bigas", "rice", "sm supermarket", "puregold", "robinsons", "alfamart", "sari sari", "tubig", "eggs"],
+        "transport": ["grab", "angkas", "joyride", "move it", "jeep", "jeepney", "tricycle", "trike", "bus", "taxi", "mrt", "lrt", "beep", "beeptm", "pamasahe", "fare",
+                      "gas", "gasoline", "diesel", "shell", "petron", "caltex", "parking", "toll", "easytrip", "autosweep", "commute"],
         "shopping": ["shopee", "lazada", "clothes", "damit", "shoes", "sapatos", "uniqlo", "gift", "regalo", "tiktok shop"],
         "health": ["medicine", "gamot", "vitamin", "doctor", "dentist", "checkup", "mercury drug", "watsons", "hospital", "gym"],
         "fun": ["movie", "sine", "cinema", "game", "concert", "karaoke", "netflix", "spotify", "steam", "inuman"],
         "salary": ["sweldo", "sahod", "payroll"],
-        "other": ["rent", "upa", "load", "meralco", "maynilad", "manila water", "electric bill", "kuryente", "internet", "wifi", "pldt", "globe", "converge", "smart"],
+        "other": ["rent", "upa", "load", "nagload", "padala", "meralco", "maynilad", "manila water", "electric bill", "kuryente", "internet", "wifi", "pldt", "globe", "converge", "smart"],
         "freelance": ["client", "commission", "raket", "sideline"],
     ]
 }

@@ -13,7 +13,7 @@ struct AccountIcon: View {
 
     var body: some View {
         Group {
-            if let logo = logoName, UIImage(named: logo) != nil {
+            if let logo = logoName, PlatformImage(named: logo) != nil {
                 Image(logo).resizable().scaledToFill()
                     .background(.white)
                     .clipShape(shape)

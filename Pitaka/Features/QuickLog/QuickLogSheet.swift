@@ -7,6 +7,8 @@ struct QuickLogSheet: View {
     @State private var brainDump = BrainDumpModel()
     @State private var isBrainDump = false
     @State private var confirmsDiscard = false
+    @State private var isSplitting = false
+    @State private var isPausing = false
     @State private var savedCount = 0
     @FocusState private var isWritingNote: Bool
     @Environment(MarketStore.self) private var market
@@ -20,6 +22,9 @@ struct QuickLogSheet: View {
     init(mode: QuickLogModel.Mode = .expense, account: Account? = nil) {
         _model = State(initialValue: QuickLogModel(mode: mode, account: account))
     }
+
+    /// Starts filled in, as when a paused purchase is bought after all.
+    init(_ model: QuickLogModel) { _model = State(initialValue: model) }
 
     var body: some View {
         NavigationStack {
@@ -42,6 +47,7 @@ struct QuickLogSheet: View {
             }
         }
         .presentationDetents([.large])
+        .sheetSize(width: 520, height: 700)
         .interactiveDismissDisabled(hasInput)
         .sensoryFeedback(.success, trigger: savedCount)
         .sensoryFeedback(.selection, trigger: model.categoryID)
@@ -53,6 +59,10 @@ struct QuickLogSheet: View {
         }
         // After a partial save, so the same alert is noticed if it's pasted again.
         .onChange(of: transactions.count) { brainDump.prepare(accounts: accounts, history: transactions) }
+        .sheet(isPresented: $isSplitting) { SplitSheet(model: model) }
+        .sheet(isPresented: $isPausing) {
+            AddCoolOffSheet(title: model.note.trimmed, price: model.amount, categoryID: model.categoryID) { dismiss() }
+        }
         .task { await brainDump.warmUp() }
     }
 
@@ -64,7 +74,12 @@ struct QuickLogSheet: View {
             ScrollView {
                 VStack(spacing: Space.l) {
                     // The receipts it knows are in pesos.
-                    if AppDefaults.baseCurrencyCode == "PHP" { ReceiptBar(model: model) }
+                    if AppDefaults.baseCurrencyCode == "PHP" {
+                        ReceiptBar(model: model) { messages in
+                            brainDump.open(messages)
+                            isBrainDump = true
+                        }
+                    }
                     amount
                     switch model.mode {
                     case .expense, .income: categories
@@ -80,6 +95,19 @@ struct QuickLogSheet: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { controls }
+        #if os(macOS)
+        .typesAmount(isActive: !isWritingNote, separator: model.separator, press: model.press)
+        // Several lines, or a bank's email, belong in the brain dump.
+        .onPasteCommand(of: [.plainText]) { providers in
+            _ = providers.first?.loadTransferable(type: String.self) { result in
+                guard let text = try? result.get(), !text.trimmed.isEmpty else { return }
+                Task { @MainActor in
+                    brainDump.text = text
+                    isBrainDump = true
+                }
+            }
+        }
+        #endif
     }
 
     // MARK: Amount
@@ -184,6 +212,17 @@ struct QuickLogSheet: View {
                 }
                 Divider()
             }
+            if model.mode == .expense {
+                Button { isWritingNote = false; isSplitting = true } label: {
+                    ValueRow("Split with others") {
+                        Text(model.shares.isEmpty ? "No" : "Your share \(Format.moneyShort(model.ownShare))").foregroundStyle(model.ownShare < 0 ? AppTheme.caution : AppTheme.muted)
+                    }
+                    .frame(minHeight: 44).contentShape(.rect)
+                }
+                .buttonStyle(.plain).disabled(model.amount <= 0)
+                .accessibilityHint("For a bill you paid that others will pay you back for")
+                Divider()
+            }
             menuRow("Date") { DatePicker("Date", selection: $model.date, in: ...Date.now, displayedComponents: .date) }
             Divider()
             TextField("Note (optional)", text: $model.note).submitLabel(.done).focused($isWritingNote).frame(minHeight: 44)
@@ -260,18 +299,31 @@ struct QuickLogSheet: View {
     private var controls: some View {
         VStack(spacing: Space.m) {
             // The keyboard takes the pad's place while a note is being written.
-            if !isWritingNote { NumberPad(separator: model.separator, press: model.press, clear: model.clear) }
-            Button(action: save) {
-                // Says what is missing, so it has to stay readable while it can't be pressed.
-                Text(model.missing ?? "Save \(model.mode.rawValue.lowercased())").fontWeight(.semibold)
-                    .foregroundStyle(model.missing == nil ? AppTheme.onAction : AppTheme.muted)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(model.missing == nil ? AppTheme.action : AppTheme.fill, in: .capsule)
-                    .contentShape(.capsule)
+            if !isWritingNote, !Platform.isMac { NumberPad(separator: model.separator, press: model.press, clear: model.clear) }
+            // Side by side, so the pad stays put when the first digit brings the second button in.
+            HStack(spacing: Space.s) {
+                if model.canPause, !isWritingNote {
+                    Button { isPausing = true } label: {
+                        Text("Pause 48h instead").font(.subheadline).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+                            .padding(.horizontal, Space.l).frame(minHeight: 50).background(AppTheme.fill, in: .capsule).contentShape(.capsule)
+                    }
+                    .buttonStyle(PressedStyle())
+                    .accessibilityHint("Sets this aside without logging it, and asks you again later")
+                }
+                Button(action: save) {
+                    // Says what is missing, so it has to stay readable while it can't be pressed.
+                    Text(model.missing ?? "Save \(model.mode.rawValue.lowercased())").fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(model.missing == nil ? AppTheme.onAction : AppTheme.muted)
+                        .padding(.horizontal, Space.s).frame(maxWidth: .infinity, minHeight: 50)
+                        .background(model.missing == nil ? AppTheme.action : AppTheme.fill, in: .capsule)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(PressedStyle())
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.missing != nil)
             }
-            .buttonStyle(PressedStyle())
-            .disabled(model.missing != nil)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .animation(.smooth(duration: 0.2), value: model.canPause)
         }
         .padding(.horizontal, Space.l).padding(.vertical, Space.s)
         .background(AppTheme.canvas)
@@ -280,6 +332,8 @@ struct QuickLogSheet: View {
     private func save() {
         guard model.save(with: LedgerService(context: context)) else { return }
         savedCount += 1
+        // A screenshot of money received can be a repayment too. Its reference is what lets that be undone.
+        if let row = model.saved, model.receipt != nil, !row.referenceNumber.isEmpty { MessageIngestionProcessor(context: context).askAboutRepayment(row) }
         AccessibilityNotification.Announcement("Saved").post()
         dismiss()
     }
@@ -306,6 +360,15 @@ private struct QuickLogButton: ViewModifier {
     private var isHidden: Bool { steppedAside && !isVoiceOverOn && !isSwitchControlOn }
 
     func body(content: Content) -> some View {
+        #if os(macOS)
+        // The toolbar has the button, and ⌘N.
+        content
+        #else
+        floating(content)
+        #endif
+    }
+
+    private func floating(_ content: Content) -> some View {
         content.contentMargins(.bottom, 72, for: .scrollContent)
             .onScrollGeometryChange(for: ScrollPlace.self) { ScrollPlace($0) } action: { old, new in
                 if new.isAtTop || new.isAtEnd || new.offset < old.offset { steppedAside = false } else if new.offset > old.offset { steppedAside = true }

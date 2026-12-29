@@ -36,6 +36,20 @@ struct AppearancePicker: View {
     }
 }
 
+#if os(macOS)
+extension View {
+    /// Applies the choice to the whole app, sheets and menus included.
+    func windowAppearance(_ appearance: AppAppearance) -> some View {
+        onChange(of: appearance, initial: true) { _, new in
+            NSApplication.shared.appearance = switch new {
+            case .system: nil
+            case .light: NSAppearance(named: .aqua)
+            case .dark: NSAppearance(named: .darkAqua)
+            }
+        }
+    }
+}
+#else
 extension UIUserInterfaceStyle {
     init(_ scheme: ColorScheme?) {
         self = switch scheme {
@@ -69,3 +83,4 @@ private struct WindowAppearance: UIViewRepresentable {
         }
     }
 }
+#endif

@@ -87,12 +87,15 @@ struct AccountCardView: View {
 struct AccountCardSurface: View {
     let style: CardStyle
     var overhang: CGFloat = 0
+    /// Held above the stack.
+    var isLifted = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let theme = AccountCardTheme.theme(for: style)
         CardMetrics.shape.fill(Color(theme.surface))
             .shadow(color: AppTheme.shadow, radius: 8, y: 4)
+            .shadow(color: isLifted ? AppTheme.liftedShadow : .clear, radius: 18, y: 10)
             .overlay {
                 // Dark mode has no shadow, so the top edge is what lifts a card off the one behind it.
                 if scheme == .dark {

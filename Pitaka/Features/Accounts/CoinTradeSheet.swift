@@ -62,6 +62,7 @@ struct CoinTradeSheet: View {
             }
             .sensoryFeedback(.success, trigger: savedCount)
         }
+        .sheetSize()
     }
 
     @ViewBuilder private var tradeFields: some View {
@@ -132,16 +133,6 @@ struct CoinTradeSheet: View {
     }
 
     private func field(_ label: String, unit: String = "", prompt: String = "0", text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                Text(label).accessibilityHidden(true)
-                TextField(prompt, text: text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
-                    .focused($isTyping).accessibilityLabel(unit.isEmpty ? label : "\(label), \(unit)")
-                if !unit.isEmpty { Text(unit).foregroundStyle(AppTheme.muted).accessibilityHidden(true) }
-            }
-            if !text.wrappedValue.trimmed.isEmpty, Format.parse(text.wrappedValue) == nil {
-                Text("Use numbers only, like 1250.50").font(.footnote).foregroundStyle(AppTheme.caution)
-            }
-        }
+        NumberField(label: label, unit: unit, prompt: prompt, text: text, isTyping: $isTyping)
     }
 }

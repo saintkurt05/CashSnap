@@ -48,6 +48,8 @@ struct BrainDumpContext: Sendable {
         /// Other ways to say it, such as the institution a pocket belongs to.
         var aliases: [String] = []
         var isCash = false
+        /// Numbers and names saved in Settings that mean this account is yours.
+        var identifiers: [String] = []
     }
     var places: [Place]
     var categories = AppDefaults.categories

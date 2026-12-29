@@ -8,6 +8,8 @@ actor MockCryptoPriceService: CryptoPriceService {
     /// Rough rates per dollar. Add yours if previews need it.
     private static let rates = ["USD": "1", "PHP": "64.10", "EUR": "0.86", "GBP": "0.75", "SGD": "1.29", "AUD": "1.52", "CAD": "1.38", "INR": "88", "JPY": "150", "IDR": "16500"]
 
+    static var sampleRate: Decimal? { rates[AppDefaults.baseCurrencyCode].flatMap { Decimal(string: $0) } }
+
     init(failingWith error: PriceServiceError? = nil) { self.error = error }
 
     private static let coins: [(id: String, symbol: String, name: String, price: String, change: String)] = [
@@ -20,17 +22,25 @@ actor MockCryptoPriceService: CryptoPriceService {
         ("binancecoin", "BNB", "BNB", "512.30", "-0.48"),
     ]
 
-    func quotes(for coinIDs: [String]) async throws -> [CoinQuote] {
+    func quotes(for coinIDs: [String]) async throws -> [CoinMarketSnapshot] {
         if let error { throw error }
-        return Self.coins.filter { coinIDs.contains($0.id) }.map {
-            CoinQuote(coinID: $0.id, priceUSD: Decimal(string: $0.price)!, change24hPercent: Decimal(string: $0.change),
-                      updatedAt: .now, isSample: true)
-        }
+        return Self.coins.filter { coinIDs.contains($0.id) }.map { SampleCharts.snapshot($0.id, price: Decimal(string: $0.price)!, change: Decimal(string: $0.change)!) }
     }
+
+    func series(for coinID: String, over timeframe: ChartTimeframe) async throws -> ChartSeries {
+        if let error { throw error }
+        guard let coin = Self.coins.first(where: { $0.id == coinID }),
+              let series = SampleCharts.series(coin.id, over: timeframe, price: Decimal(string: coin.price)!, change: Decimal(string: coin.change)!)
+        else { throw PriceServiceError.badResponse }
+        return series
+    }
+    func savedSeries(for coinID: String, over timeframe: ChartTimeframe) async -> ChartSeries? { nil }
+    func savedQuotes() async -> [CoinMarketSnapshot] { [] }
+    func forgetSaved() async {}
 
     func usdRate() async throws -> FXQuote {
         if let error { throw error }
-        guard let rate = Self.rates[AppDefaults.baseCurrencyCode].flatMap({ Decimal(string: $0) }) else { throw PriceServiceError.badResponse }
+        guard let rate = Self.sampleRate else { throw PriceServiceError.badResponse }
         return FXQuote(rate: rate, source: "Sample rate", publishedAt: .now, fetchedAt: .now, isSample: true)
     }
 

@@ -32,7 +32,7 @@ struct CoinSearchView: View {
                 case .searching, .results: EmptyView()
                 }
             }
-            .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name or ticker")
+            .searchable(text: $model.query, placement: .alwaysShown, prompt: "Name or ticker")
             .autocorrectionDisabled()
             .task(id: model.query) { await model.search(using: market) }
             .navigationTitle("Add a coin")
@@ -40,6 +40,7 @@ struct CoinSearchView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sensoryFeedback(.success, trigger: addedCount)
         }
+        .sheetSize()
     }
 
     private func row(_ coin: CoinSummary) -> some View {

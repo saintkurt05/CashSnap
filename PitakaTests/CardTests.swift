@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 import UIKit
 @testable import Pitaka
@@ -52,5 +53,80 @@ import UIKit
         #expect(AccountCardContent(crypto: missing, fx: fx).foldedTag == "1 of 3 not counted" && AccountCardContent(crypto: missing, fx: fx).needsAttention)
         let sample = FXQuote(rate: 60, source: "Sample", publishedAt: .now, fetchedAt: .now, isSample: true)
         #expect(AccountCardContent(crypto: summary, fx: sample).foldedTag == "2 coins, sample prices")
+    }
+}
+
+@MainActor
+@Suite struct CardOrderTests {
+    private func drag(from source: Int, heights: [CGFloat] = [64, 64, 64, 64]) -> CardDrag { CardDrag(id: UUID(), source: source, heights: heights) }
+    private func moved(_ drag: CardDrag, by distance: CGFloat) -> CardDrag {
+        var drag = drag
+        drag.follow(distance)
+        drag.moveToNextTarget()
+        return drag
+    }
+
+    @Test func aCardChangesPlacesOncePastTheMiddle() {
+        #expect(moved(drag(from: 1), by: 30).target == 1)
+        #expect(moved(drag(from: 1), by: 40).target == 2)
+        #expect(moved(drag(from: 1), by: 110).target == 3)
+        #expect(moved(drag(from: 1), by: -40).target == 0)
+        // Far past either end it stays in the stack.
+        #expect(moved(drag(from: 1), by: 5000).target == 3 && moved(drag(from: 1), by: -5000).target == 0)
+        #expect(moved(drag(from: 1), by: 5000).offset == CGFloat(152))
+    }
+
+    @Test func aTremblingFingerDoesNotSwapBackAndForth() {
+        var held = moved(drag(from: 1), by: 37)
+        #expect(held.target == 2)
+        held.follow(31)
+        #expect(held.nextTarget == 2)
+        held.follow(27)
+        #expect(held.nextTarget == 1)
+    }
+
+    @Test func theOthersMakeRoom() {
+        let down = moved(drag(from: 1), by: 128)
+        #expect((0..<4).map { down.slot(of: $0) } == [0, 3, 1, 2])
+        #expect((0..<4).map { down.shift(of: $0) } == [0, 128, -64, -64])
+        let up = moved(drag(from: 3), by: -192)
+        #expect((0..<4).map { up.slot(of: $0) } == [1, 2, 3, 0])
+        // An open card is taller, and moves its neighbors by its whole height.
+        let open = moved(drag(from: 0, heights: [250, 64, 64]), by: 40)
+        #expect(open.target == 1 && open.shift(of: 1) == -250 && open.shift(of: 2) == 0)
+    }
+
+    @Test func theOrderIsKeptAfterReopening() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func open() throws -> ModelContainer { try AppStore.makeContainer(url: folder.appending(path: "test.store")) }
+        func names(_ context: ModelContext) throws -> [String] {
+            try context.fetch(FetchDescriptor<Account>(sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.name)])).filter { !$0.isPocket }.map(\.name)
+        }
+        do {
+            let container = try open(), ledger = LedgerService(context: container.mainContext)
+            let cards = try ["Cash", "Landbank", "Old", "Maya", "GCash"].map { try ledger.addAccount(name: $0, kind: .cash) }
+            let pocket = try ledger.addAccount(name: "Savings", kind: .cash, parent: cards[3])
+            try ledger.setArchived(true, cards[2])
+            try ledger.setCardOrder([cards[0], cards[3], cards[4], cards[1]].map(\.id))
+            #expect(pocket.sortOrder == 0)
+        }
+        let container = try open()
+        #expect(try names(container.mainContext) == ["Cash", "Maya", "GCash", "Landbank", "Old"])
+        #expect(try container.mainContext.fetch(FetchDescriptor<Account>()).filter { !$0.isPocket }.map(\.sortOrder).sorted() == [0, 1, 2, 3, 4])
+    }
+
+    @Test func aBillStopsUsingAnArchivedCard() throws {
+        let f = try Fixture()
+        let maya = try f.account("Maya"), wallet = try f.ledger.addAccount(name: "Maya Wallet", kind: .eWallet, parent: maya)
+        let bill = RecurringBill(name: "Test", category: .utilities, amount: 5, dueDay: 1, startDate: .now)
+        f.context.insert(bill)
+        bill.fundingAccount = wallet
+        #expect(bill.payableAccount?.id == wallet.id)
+        try f.ledger.setArchived(true, maya)
+        #expect(bill.payableAccount == nil)
+        try f.ledger.setArchived(false, maya)
+        #expect(bill.payableAccount?.id == wallet.id)
     }
 }

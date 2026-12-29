@@ -37,6 +37,9 @@ struct TransactionRow: View {
                 // Spending is ordinary, so only money coming in gets a color.
                 Text(change.map(Format.moneySigned) ?? Format.money(transaction.amount))
                     .foregroundStyle((change ?? 0) > 0 ? AppTheme.gain : .primary).privacyMasked()
+                if transaction.debtPortion != nil {
+                    Text("\(transaction.type == .expense ? "Your share" : "Income") \(Format.money(transaction.ownAmount))").font(.footnote).foregroundStyle(AppTheme.muted).privacyMasked()
+                }
                 if fee > 0 {
                     Text("Fee \(Format.money(fee))").font(.footnote).foregroundStyle(AppTheme.muted).privacyMasked()
                 }
@@ -48,11 +51,30 @@ struct TransactionRow: View {
     }
 }
 
+/// Which entry the editor is open for. Its own id, because a deleted row must not be asked for one.
+struct EntryEdit: Identifiable {
+    let id = UUID()
+    let row: Transaction
+}
+
 extension View {
-    /// Swipe to delete, asking first. `onDelete` and a destructive role both make the list drop the row
+    /// Tapping the row opens the entry for editing.
+    func tapToEdit(_ row: Transaction, with edit: Binding<EntryEdit?>) -> some View {
+        Button { edit.wrappedValue = EntryEdit(row: row) } label: { contentShape(.rect) }
+            .buttonStyle(.plain)
+            .accessibilityHint("Edits this entry")
+    }
+
+    /// Shows the editor that `tapToEdit` asks for.
+    func editsEntries(_ edit: Binding<EntryEdit?>) -> some View { sheet(item: edit) { EntryEditorSheet(row: $0.row) } }
+
+    /// Swipe or right-click to delete, asking first. `onDelete` and a destructive role both make the list drop the row
     /// before the answer, which can crash when the row is then really deleted.
     func swipeToRemove(_ row: Transaction, asking removal: Binding<Transaction?>) -> some View {
         swipeActions(edge: .trailing) { Button("Delete", systemImage: "trash") { removal.wrappedValue = row }.tint(.red) }
+            #if os(macOS)
+            .contextMenu { Button("Delete", systemImage: "trash") { removal.wrappedValue = row } }
+            #endif
     }
 
     /// Asks before deleting a ledger row, and explains a refusal, such as a buy whose coins were since sold.

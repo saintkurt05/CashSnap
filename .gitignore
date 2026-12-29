@@ -1,15 +1,24 @@
 # Personal, never committed
 CLAUDE.local.md
 .claude/settings.local.json
+# Your own settings, such as Config/Config.xcconfig and Config/Secrets.xcconfig
 *.xcconfig
 !Config.example.xcconfig
+*.p12
+*.cer
+*.mobileprovision
 
-# Files made by Back up and Export summary
+# Databases and backups: they hold a real ledger
+*.sqlite*
+*.store
+*.store-*
+SyncBackups/
 Pitaka backup *.json
 pitaka-summary-*
 
 # Xcode
 xcuserdata/
+*.xcworkspace/xcuserdata/
 *.xcuserstate
 *.xcscmblueprint
 *.xccheckout

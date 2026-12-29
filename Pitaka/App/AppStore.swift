@@ -8,7 +8,9 @@ enum AppStore {
     static let shared: Result<ModelContainer, any Error> = Result {
         let container = try makeContainer(inMemory: AppConfiguration.usesSampleData)
         try SeedData.installIfNeeded(in: container.mainContext)
-        if AppConfiguration.usesSampleData {
+        if AppConfiguration.isScreenshotDemo {
+            try ScreenshotDemo.install(in: container.mainContext)
+        } else if AppConfiguration.usesSampleData {
             try SampleData.install(in: container.mainContext)
         } else {
             try SeedData.addMissingLogos(in: container.mainContext)

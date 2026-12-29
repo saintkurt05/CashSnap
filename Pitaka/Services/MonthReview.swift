@@ -56,7 +56,7 @@ struct MonthReview: Equatable {
         // A category that was removed from AppDefaults joins "Other", as does a row without one.
         let other = Category.find("other") ?? Category("other", "Other", symbol: "ellipsis.circle", kind: .expense)
         var amounts: [Category: Decimal] = [:]
-        for row in rows where row.type == .expense { amounts[Category.find(row.categoryID) ?? other, default: 0] += row.amount }
+        for row in rows where row.type == .expense { amounts[Category.find(row.categoryID) ?? other, default: 0] += row.ownAmount }
         let shares = amounts.map { share($0.key.id, $0.key.name, $0.key.symbolName, $0.value) }
             + [share("recurring-bills", "Bills", TransactionType.recurringBill.symbolName, totals.bills)]
         return Array(shares.filter { $0.amount > 0 }.sorted { $0.amount == $1.amount ? $0.name < $1.name : $0.amount > $1.amount }.prefix(3))

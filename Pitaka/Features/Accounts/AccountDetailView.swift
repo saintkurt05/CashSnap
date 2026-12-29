@@ -5,10 +5,11 @@ import SwiftUI
 struct AccountDetailView: View {
     let account: Account
     @State private var removal: Transaction?
+    @State private var edit: EntryEdit?
 
     var body: some View {
         let rows = account.allTransactions
-        List {
+        GroupedList {
             Group {
                 // A header, because a row would cut the card to the list's own corner shape.
                 Section {} header: {
@@ -18,7 +19,7 @@ struct AccountDetailView: View {
                     if rows.isEmpty {
                         Text("Nothing logged here yet.").foregroundStyle(AppTheme.muted)
                     }
-                    ForEach(rows) { TransactionRow(transaction: $0, account: account).swipeToRemove($0, asking: $removal) }
+                    ForEach(rows) { TransactionRow(transaction: $0, account: account).tapToEdit($0, with: $edit).asksIfOwnTransfer($0).asksIfRepayment($0).swipeToRemove($0, asking: $removal) }
                 }
             }
             .themedRows()
@@ -27,6 +28,7 @@ struct AccountDetailView: View {
         .navigationTitle(account.name)
         .navigationBarTitleDisplayMode(.inline)
         .confirmsRemoval(of: $removal)
+        .editsEntries($edit)
     }
 }
 

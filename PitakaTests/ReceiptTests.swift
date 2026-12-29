@@ -1,3 +1,4 @@
+import CoreImage
 import Foundation
 import Testing
 import UIKit
@@ -63,9 +64,9 @@ private enum Sample {
     Reference Number: LB20261214000987
     """
     static let cashInText = """
-    Today 14:40
-    You received P5940.00 from
-    ECPay. A 2% fee P60.00 was
+    Today 10:15
+    You received P3920.00 from
+    ECPay. A 2% fee P80.00 was
     applied for exceeding the
     P8000.00 monthly limit for OTC
     cash-in. Ref no. 7001234567890
@@ -76,18 +77,18 @@ private enum Sample {
     BIR VAT REG TIN:  000-111-222-0000
     Terminal No.:  123456
     AR No.:  123456-0000001234
-    Date and Time:  2026-12-27 14:40:35
+    Date and Time:  2026-12-27 10:15:20
     Type of Transaction:  TOP-UP WALLET
     Biller/Service:  GCASH
     Mobile No:  09170001234
     Customer Name:  MARIA SANTOS
-    Amount :  6,000.00
+    Amount :  4,000.00
     Less Service Fee:  0.00
-    Net Amount:  6,000.00
+    Net Amount:  4,000.00
     VATable Sales:  0.00
     VAT Amount :  0.00
-    Total Amount:  6,000.00
-    Total Amount Inserted:  6,000.00
+    Total Amount:  4,000.00
+    Total Amount Inserted:  4,000.00
     For GCash concerns, please call 2882
     """
 }
@@ -96,28 +97,77 @@ private enum Sample {
     @Test func aCashInTextIsYourOwnMoneyNotIncome() {
         let receipt = parse(Sample.cashInText)
         #expect(receipt.suggestedType == "transfer" && receipt.cashIn == .overTheCounter)
-        #expect(receipt.amount == 5940 && receipt.fee == 60 && receipt.referenceNumber == "7001234567890")
-        #expect(receipt.transactionDate == moment("2026-12-27T14:40") && receipt.recipientOrMerchant == "ECPay")
+        #expect(receipt.amount == 3920 && receipt.fee == 80 && receipt.referenceNumber == "7001234567890")
+        #expect(receipt.transactionDate == moment("2026-12-27T10:15") && receipt.recipientOrMerchant == "ECPay")
         #expect(receipt.provider == .unknown && receipt.destination == nil && receipt.confidence == .partial)
         // The sender's name at the top settles which wallet, and the text may wrap anywhere.
-        let named = parse("GCash\n" + Sample.cashInText.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "Today 14:40 ", with: "Today 14:40\n"))
+        let named = parse("GCash\n" + Sample.cashInText.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "Today 10:15 ", with: "Today 10:15\n"))
         #expect(named.provider == .gcash && named.destination == .gcash && named.confidence == .high)
-        #expect(named.amount == 5940 && named.fee == 60)
+        #expect(named.amount == 3920 && named.fee == 80)
         // A time still ahead means the message isn't from today.
         #expect(parse("Today 23:10\nYou received P5.00 from A B. Ref no. 7001234567890").transactionDate == nil)
         #expect(parse("Yesterday 23:10\nYou received P5.00 from A B. Ref no. 7001234567890").transactionDate == moment("2026-12-26T23:10"))
         // Money from a person is still income.
         #expect(parse("You received P5.00 from ANA C. Ref no. 7001234567890").suggestedType == "income")
+        #expect(parse("You received P5.00 from ANA CRUZ in your Maya Wallet. Ref no. 7001234567890").recipientOrMerchant == "ANA CRUZ")
     }
+
+    @Test func readsAMayaPurchaseBesideItsLogo() {
+        // Vision reads the round logo as a letter on the amount's row.
+        let receipt = parse("01:54  1\nApproved Purchase on\n- P90.00  m\nJOLLIBEE JB0001\n• Processing  Dec 26, 2026, 23:28\nfinal amount once successfully settled with the\nmerchant.\nReference ID  6361 0000 2222\nmaya\nGet help")
+        #expect(receipt.provider == .maya && receipt.amount == 90 && receipt.recipientOrMerchant == "JOLLIBEE JB0001")
+        #expect(receipt.referenceNumber == "636100002222" && receipt.transactionDate == moment("2026-12-26T23:28") && receipt.confidence == .high)
+    }
+
+    @Test func aThreadOfMessagesIsSplitIntoPayments() throws {
+        let thread = """
+        01:54  48
+        You paid P  0 at
+        SHELL  INDER:
+        Never open links s Maya )  . Ref.
+        No. 1bc2d3456efa. Invoice no.
+        100300
+        Yesterday 18:24
+        Success! You paid PHP158.00 at
+        ALFAMART-0001-TNA QR.
+        REMINDER: Never open links sent
+        via text. Ref. No. ab12c3d45ef6.
+        Invoice no. 100200
+        Friday 21:13
+        Number changed to Secondary
+        Success! You paid PHP 49.96 to
+        BEEPTM with Ref. No.
+        261227ABcd22F7 using Maya
+        Wallet.
+        Success! You paid PHP337.00 at
+        JOLLIBEE JB0001. Maya account:
+        400000******0001. Ref. No.
+        636100001111
+        Text Message • SMS
+        """
+        let receipt = parse(thread)
+        #expect(receipt.messages.count == 4)
+        let context = BrainDumpContext(places: [.init(name: "Maya Wallet", aliases: ["Maya"])], currencyCode: "PHP", calendar: manila, now: moment("2026-12-27T23:59"))
+        let result = RuleExpenseParser().read(receipt.messages.joined(separator: "\n\n"), in: context)
+        #expect(result.drafts.map(\.amount) == [158, d("49.96"), 337] && result.drafts.allSatisfy { $0.suggestedAccountName == "Maya Wallet" && !$0.needsAttention })
+        #expect(result.drafts.map(\.title) == ["ALFAMART-0001-TNA QR", "BEEPTM", "JOLLIBEE JB0001"])
+        #expect(result.drafts.map(\.referenceNumber) == ["ab12c3d45ef6", "261227ABcd22F7", "636100001111"])
+        #expect(result.drafts.map(\.date) == [moment("2026-12-26T18:24"), moment("2026-12-25T21:13"), moment("2026-12-25T21:13")])
+        // The one scrolled half away is handed back, not guessed.
+        #expect(result.unparsedSegments.count == 1 && result.unparsedSegments[0].contains("SHELL"))
+        #expect(parse(Sample.cashInText).messages.isEmpty && parse(Sample.landbank).messages.isEmpty && parse(Sample.kiosk).messages.isEmpty)
+    }
+
+    @Test func aFigureCutInTwoIsNotRead() { #expect(parse("You paid PHP5 00 at SHELL. Ref. No. 1bc2d3456efa").amount == nil) }
 
     @Test func readsAKioskSlip() {
         let receipt = parse(Sample.kiosk)
         #expect(receipt.suggestedType == "transfer" && receipt.cashIn == .overTheCounter && receipt.destination == .gcash)
-        #expect(receipt.amount == 6000 && receipt.fee == 0 && receipt.confidence == .high)
+        #expect(receipt.amount == 4000 && receipt.fee == 0 && receipt.confidence == .high)
         #expect(receipt.referenceNumber == "123456-0000001234" && receipt.recipientOrMerchant == nil)
         // A fee taken out of what was inserted.
-        let less = parse(Sample.kiosk.replacingOccurrences(of: "Fee:  0.00", with: "Fee:  60.00").replacingOccurrences(of: "Net Amount:  6,000.00", with: "Net Amount:  5,940.00"))
-        #expect(less.amount == 5940 && less.fee == 60 && less.confidence == .high)
+        let less = parse(Sample.kiosk.replacingOccurrences(of: "Fee:  0.00", with: "Fee:  80.00").replacingOccurrences(of: "Net Amount:  4,000.00", with: "Net Amount:  3,920.00"))
+        #expect(less.amount == 3920 && less.fee == 80 && less.confidence == .high)
     }
 
     @Test func readsAnExpressSend() {
@@ -195,6 +245,11 @@ private enum Sample {
                       ("Dec 5, 2026", "2026-12-05T12:00")])
     func readsDates(text: String, expected: String) { #expect(parse(text).transactionDate == moment(expected)) }
 
+    @Test func aDateIsNeverAReferenceNumber() {
+        #expect(parse("Ref No.  2026-12-27 10:15:20").referenceNumber == nil)
+        #expect(parse("Ref No.  12/27/2026 10:15").referenceNumber == nil)
+    }
+
     @Test func refusesImpossibleAndFutureDates() {
         #expect(parse("Feb 30, 2026 1:00 PM").transactionDate == nil)
         #expect(parse("Dec 30, 2026 1:00 PM").transactionDate == nil)
@@ -214,6 +269,18 @@ private enum Sample {
 /// Draws a sample as a two-column screenshot and reads it back with Vision.
 @MainActor
 @Suite struct ReceiptOCRTests {
+    /// A screenshot as a photo of paper: turned, and seen from one side.
+    static func photo(_ text: String, degrees: CGFloat, lean: CGFloat = 0) throws -> Data {
+        let page = try #require(CIImage(data: screenshot(text)))
+        let w = page.extent.width, h = page.extent.height
+        let seen = page.applyingFilter("CIPerspectiveTransform", parameters: [
+            "inputTopLeft": CIVector(x: w * lean, y: h * (1 - lean)), "inputTopRight": CIVector(x: w * (1 - lean), y: h),
+            "inputBottomLeft": CIVector(x: 0, y: h * lean), "inputBottomRight": CIVector(x: w, y: 0)])
+            .transformed(by: CGAffineTransform(rotationAngle: degrees * .pi / 180))
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        return try #require(CIContext().jpegRepresentation(of: seen.composited(over: CIImage(color: .gray).cropped(to: seen.extent)), colorSpace: space))
+    }
+
     static func screenshot(_ text: String, dark: Bool = false) -> Data {
         let size = CGSize(width: 393, height: 852)
         let format = UIGraphicsImageRendererFormat()
@@ -241,6 +308,29 @@ private enum Sample {
         #expect(receipt.referenceNumber == expected.referenceNumber && receipt.provider == expected.provider, "\(receipt.rawLines)")
         #expect(receipt.suggestedType == expected.suggestedType && receipt.destination == expected.destination, "\(receipt.rawLines)")
         #expect(receipt.confidence == expected.confidence, "\(receipt.rawLines)")
+    }
+
+    @Test(arguments: [(2, 0), (-4, 0), (8, 0), (-15, 0), (90, 0), (0, 0.06), (3, 0.06)] as [(CGFloat, CGFloat)])
+    func readsAPhotoThatIsNotStraight(degrees: CGFloat, lean: CGFloat) async throws {
+        let expected = parse(Sample.landbank)
+        let receipt = try await ReceiptOCRService().receipt(from: Self.photo(Sample.landbank, degrees: degrees, lean: lean), now: moment("2026-12-27T16:00"))
+        #expect(receipt.amount == expected.amount && receipt.fee == expected.fee && receipt.confidence == .high, "\(receipt.rawLines)")
+        #expect(receipt.referenceNumber == expected.referenceNumber && receipt.recipientOrMerchant == expected.recipientOrMerchant, "\(receipt.rawLines)")
+    }
+
+    @Test func aHugePhotoIsShrunkAndALongScreenshotStillReads() async throws {
+        let expected = parse(Sample.landbank), page = try #require(UIImage(data: Self.screenshot(Sample.landbank)))
+        for size in [CGSize(width: 4000, height: 8660), CGSize(width: 1179, height: 9000)] {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let image = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.9) { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+                page.draw(in: CGRect(x: 0, y: 0, width: size.width, height: size.width * page.size.height / page.size.width))
+            }
+            let receipt = try await ReceiptOCRService().receipt(from: image, now: moment("2026-12-27T16:00"))
+            #expect(receipt.amount == expected.amount && receipt.referenceNumber == expected.referenceNumber, "\(receipt.rawLines)")
+        }
     }
 
     @Test func refusesWhatIsNotAReceipt() async {
@@ -337,11 +427,26 @@ private enum Sample {
         first.destination = try f.account("GCash")
         #expect(first.save(with: f.ledger))
         // Everything handed over leaves cash; only what arrived reaches the wallet.
-        #expect(try f.account("Cash").balance == -6000 && f.account("GCash").balance == 5940)
+        #expect(try f.account("Cash").balance == -4000 && f.account("GCash").balance == 3920)
         #expect(MonthSummary(try f.rows()).income == 0)
         let next = try model(f)
         next.apply(parse(Sample.cashInText.replacingOccurrences(of: "7001234567890", with: "7001234567999")))
         #expect(next.destination?.name == "GCash" && next.loggedBefore == nil)
+    }
+
+    @Test func severalPaymentsGoToTheBrainDump() async throws {
+        let importer = ReceiptImporter { _ in
+            parse("Yesterday 18:24\nSuccess! You paid PHP 158.00 at ALFAMART QR. Ref. No. ab12c3d45ef6.\nSuccess! You paid PHP 90.00 at JOLLIBEE. Ref. No. 636100002222")
+        }
+        let messages = try #require(await importer.run { Data([1]) }).messages
+        #expect(messages.count == 2 && importer.state == .idle)
+        let f = try Fixture(), dump = BrainDumpModel(model: nil)
+        dump.prepare(accounts: try f.context.fetch(.init()), history: [])
+        dump.text = "300 grab"
+        dump.open(messages)
+        await dump.readIfWaiting()
+        #expect(dump.text.hasPrefix("300 grab") && dump.stage == (AppDefaults.baseCurrencyCode == "PHP" ? .review : dump.stage))
+        if AppDefaults.baseCurrencyCode == "PHP" { #expect(dump.drafts.map(\.amount) == [300, 158, 90] && dump.unparsed.isEmpty) }
     }
 
     @Test func importerReportsFailureAndIgnoresAnswersThatComeLate() async {

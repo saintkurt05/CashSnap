@@ -74,7 +74,7 @@ private struct LogNowButtons: View {
             guard let bill = try context.fetch(FetchDescriptor<RecurringBill>(predicate: #Predicate { $0.id == id })).first else { return }
             try withAnimation { try work(LedgerService(context: context), bill) }
             // The row is about to leave, taking any trigger with it, so play this one directly.
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Platform.playSuccess()
         } catch {
             errorMessage = error.localizedDescription
         }

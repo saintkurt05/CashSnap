@@ -7,6 +7,7 @@ struct PreviewContainer<Content: View>: View {
     @State private var market: MarketStore
     // Its own settings, so a preview never opens locked.
     @State private var lock = AppLock(defaults: UserDefaults(suiteName: "PitakaPreviews") ?? .standard)
+    @State private var navigation = AppNavigation()
     private let content: Content
 
     init(sampleActivity: Bool = true, failure: PriceServiceError? = nil, @ViewBuilder content: () -> Content) {
@@ -21,7 +22,7 @@ struct PreviewContainer<Content: View>: View {
 
     var body: some View {
         if let container {
-            content.environment(market).environment(lock).modelContainer(container)
+            content.environment(market).environment(lock).environment(navigation).modelContainer(container)
         } else {
             Text("Preview store failed to load")
         }

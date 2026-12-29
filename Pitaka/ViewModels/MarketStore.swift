@@ -12,6 +12,8 @@ final class MarketStore {
     private(set) var phase: Phase = .idle
     private(set) var fx: FXQuote?
     private(set) var lastSuccess: Date?
+    /// Day range, market size and the week's prices, by coin ID. The price itself is saved on the coin.
+    private(set) var snapshots: [String: CoinMarketSnapshot] = [:]
 
     private var needsAnotherPass = false
     private let service: any CryptoPriceService
@@ -51,6 +53,7 @@ final class MarketStore {
     private func fetchAndApply(in context: ModelContext) async {
         loadSavedRate(from: context)
         phase = .loading
+        if snapshots.isEmpty { snapshots = await Dictionary(service.savedQuotes().map { ($0.coinID, $0) }) { first, _ in first } }
         let ids = AppDefaults.cryptoEnabled ? ((try? context.fetch(FetchDescriptor<AssetHolding>())) ?? []).map(\.coinID) : []
 
         let service = service
@@ -84,13 +87,33 @@ final class MarketStore {
 
     func search(_ query: String) async throws -> [CoinSummary] { try await service.search(query) }
 
+    // MARK: Charts
+
+    /// What this iPhone already has, however old.
+    func savedSeries(for asset: AssetHolding, over timeframe: ChartTimeframe) async -> ChartSeries? { await service.savedSeries(for: asset.coinID, over: timeframe) }
+
+    /// A coin that only ever had a sample price gets a sample chart to match. Any other failure is reported.
+    func series(for asset: AssetHolding, over timeframe: ChartTimeframe) async throws -> ChartSeries {
+        let id = asset.coinID, isSample = asset.isSamplePrice
+        do { return try await service.series(for: id, over: timeframe) } catch {
+            if isSample, !(error is CancellationError), let sample = try? await fallback.series(for: id, over: timeframe) { return sample }
+            throw error
+        }
+    }
+
+    func forgetCharts() async {
+        snapshots = [:]
+        await service.forgetSaved()
+    }
+
     // MARK: Applying results
 
-    private func apply(_ quotes: [CoinQuote], in context: ModelContext, onlyMissing: Bool = false) {
+    private func apply(_ quotes: [CoinMarketSnapshot], in context: ModelContext, onlyMissing: Bool = false) {
         let assets = (try? context.fetch(FetchDescriptor<AssetHolding>())) ?? []
         let byID = Dictionary(quotes.map { ($0.coinID, $0) }, uniquingKeysWith: { first, _ in first })
         for asset in assets {
-            guard let quote = byID[asset.coinID], !(onlyMissing && asset.hasPrice) else { continue }
+            guard let quote = byID[asset.coinID], !onlyMissing || needsSample(asset) else { continue }
+            snapshots[asset.coinID] = quote
             asset.currentPriceUSD = quote.priceUSD
             asset.change24hPercent = quote.change24hPercent
             asset.priceUpdatedAt = quote.updatedAt
@@ -98,8 +121,10 @@ final class MarketStore {
         }
     }
 
+    private func needsSample(_ asset: AssetHolding) -> Bool { !asset.hasPrice || asset.isSamplePrice }
+
     private func fillMissingPrices(in context: ModelContext) async {
-        let ids = ((try? context.fetch(FetchDescriptor<AssetHolding>())) ?? []).filter { !$0.hasPrice }.map(\.coinID)
+        let ids = ((try? context.fetch(FetchDescriptor<AssetHolding>())) ?? []).filter(needsSample).map(\.coinID)
         guard !ids.isEmpty, let samples = try? await fallback.quotes(for: ids) else { return }
         apply(samples, in: context, onlyMissing: true)
     }

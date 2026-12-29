@@ -1,6 +1,6 @@
 import AppIntents
 
-/// Logs spending from Siri, Shortcuts, the Action button or the Lock Screen, without opening the app.
+/// Logs spending from Siri, Shortcuts or Back Tap, without opening the app.
 struct LogExpenseIntent: AppIntent {
     static let title: LocalizedStringResource = "Log expense"
     static let description = IntentDescription("Adds an expense to your ledger. Without an account, uses the one you last paid with for that category.")

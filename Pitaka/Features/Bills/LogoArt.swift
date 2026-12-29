@@ -11,7 +11,7 @@ enum LogoSource: Hashable, Sendable {
     init?(_ badge: BillBadge, in scheme: ColorScheme) {
         if let data = badge.logoImageData, !LogoArt.isUnreadable(.init(source: .photo(data), isDark: scheme == .dark)) {
             self = .photo(data)
-        } else if let name = badge.logoAssetName, UIImage(named: name) != nil {
+        } else if let name = badge.logoAssetName, PlatformImage(named: name) != nil {
             self = .asset(name)
         } else {
             return nil
@@ -27,7 +27,7 @@ struct LogoArt: Sendable {
         let isDark: Bool
     }
 
-    let image: UIImage
+    let image: PlatformImage
     /// Has its own background, like an app icon.
     let isOpaque: Bool
     let needsInverse: Bool
@@ -46,14 +46,13 @@ struct LogoArt: Sendable {
     }
 
     @concurrent static func load(_ key: Key) async -> LogoArt? {
-        let traits = UITraitCollection(userInterfaceStyle: key.isDark ? .dark : .light)
-        let found: UIImage? = switch key.source {
-        case let .photo(data): UIImage(data: data)
-        case let .asset(name): UIImage(named: name, in: .main, compatibleWith: traits)
+        let found: PlatformImage? = switch key.source {
+        case let .photo(data): PlatformImage(data: data)
+        case let .asset(name): PlatformImage.named(name, isDark: key.isDark)
         }
-        guard let image = found, let ink = LogoInk(image) else { return nil }
+        guard let image = found, let ink = LogoInk(image, isDark: key.isDark) else { return nil }
         return LogoArt(image: image, isOpaque: ink.isOpaque,
-                       needsInverse: ink.vanishes(on: AppTheme.plateUI.resolvedColor(with: traits), unlike: AppTheme.plateInverseUI.resolvedColor(with: traits)))
+                       needsInverse: ink.vanishes(on: AppTheme.plateUI.resolved(isDark: key.isDark), unlike: AppTheme.plateInverseUI.resolved(isDark: key.isDark)))
     }
 
     // MARK: Fit
@@ -99,16 +98,14 @@ struct LogoInk {
     let isOpaque: Bool
 
     /// Nil for a picture with nothing to see in it.
-    init?(_ image: UIImage) {
+    init?(_ image: PlatformImage, isDark: Bool = false) {
         let side = Self.grid
         var bytes = [UInt8](repeating: 0, count: side * side * 4)
         let isDrawn = bytes.withUnsafeMutableBytes { buffer in
             guard let space = CGColorSpace(name: CGColorSpace.sRGB),
                   let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
                                           space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            UIGraphicsPushContext(context)
-            defer { UIGraphicsPopContext() }
-            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+            image.draw(filling: CGRect(x: 0, y: 0, width: side, height: side), of: context, isDark: isDark)
             return true
         }
         guard isDrawn else { return nil }
@@ -122,13 +119,13 @@ struct LogoInk {
     }
 
     /// True when the logo gets lost on `plate` and shows up better on `inverse`.
-    func vanishes(on plate: UIColor, unlike inverse: UIColor) -> Bool {
+    func vanishes(on plate: PlatformColor, unlike inverse: PlatformColor) -> Bool {
         let visible = share(standingOutFrom: plate)
         // A picture with its own background only needs its mark to stand out from that background.
         return visible < (isOpaque ? 0.05 : 0.5) && share(standingOutFrom: inverse) > visible
     }
 
-    private func share(standingOutFrom color: UIColor) -> Double {
+    private func share(standingOutFrom color: PlatformColor) -> Double {
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
         color.getRed(&red, green: &green, blue: &blue, alpha: nil)
         let behind = Self.luminance(red, green, blue)

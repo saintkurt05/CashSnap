@@ -54,6 +54,22 @@ private func brief(_ text: String) -> [String] {
         #expect(brief("grab food 250") == ["250 Grab food|food|-"])
     }
 
+    @Test(.enabled(if: AppDefaults.baseCurrencyCode == "PHP")) func readsTaglishAndLocalShorthand() {
+        var real = context
+        real.places[1].aliases = AppDefaults.accountNicknames["Landbank"] ?? []
+        (real.categories, real.keywords) = (AppDefaults.categories, AppDefaults.categoryKeywords)
+        func brief(_ text: String) -> [String] {
+            RuleExpenseParser().read(text, in: real).drafts.map { "\($0.type) \($0.amount) \($0.title)|\($0.suggestedCategory)|\($0.suggestedAccountName ?? "-")|\($0.suggestedDestinationName ?? "-")|\($0.fee ?? 0)" }
+        }
+        #expect(brief("300 grab, 1,250.50 groceries maya, 1.5k rent landbank, 50 pamasahe cash") == [
+            "expense 300 Grab|transport|-|-|0", "expense 1250.5 Groceries|groceries|Maya Wallet|-|0", "expense 1500 Rent|other|Landbank|-|0", "expense 50 Pamasahe|transport|Cash|-|0"])
+        #expect(brief("bumili ako ng kape 120 gcash, nagbayad ng meralco 1.2k lbp") == ["expense 120 Kape|food|GCash Wallet|-|0", "expense 1200 Meralco|other|Landbank|-|0"])
+        #expect(brief("300 grab / merienda 60 cash") == ["expense 300 Grab|transport|-|-|0", "expense 60 Merienda|food|Cash|-|0"])
+        #expect(brief("2k lbp to maya 15 instapay") == ["transfer 2000 Transfer||Landbank|Maya Wallet|15"])
+        #expect(brief("transfer 1k landbank to gcash instapay 25; 500 gcash to gsave") == ["transfer 1000 Transfer||Landbank|GCash Wallet|25", "transfer 500 Transfer||GCash Wallet|GSave|0"])
+        #expect(brief("load 100 gcash") == ["expense 100 Load|other|GCash Wallet|-|0"])
+    }
+
     @Test func nothingIsDroppedSilently() {
         let result = read("300 grab, call the bank, $20 steam, 1.500 what gcash, three hundred taxi")
         #expect(result.drafts.map(\.title) == ["Grab"])
@@ -114,7 +130,7 @@ private func brief(_ text: String) -> [String] {
         Case(text: "Landbank Advisory: PHP 1,000.00 was withdrawn from your account ending 1234. Available balance: PHP 8,000.00. Ref No. 998877665", type: "transfer", amount: "1000", title: "Transfer", from: "Landbank", to: "Cash", reference: "998877665"),
         Case(text: "Maya: Your payment of P89.00 to SARI STORE was successful plus P5.00 convenience fee. Reference ID: A1B2C3D4E5", type: "expense", amount: "89", title: "SARI STORE", from: "Maya Wallet", fee: "5", reference: "A1B2C3D4E5"),
         Case(text: "Maya\nAmount: PHP 320.00\nFee: PHP 10.00\nTotal: PHP 330.00\nPaid to: CAFE LUNA\nReference No: 556677889900", type: "expense", amount: "320", title: "CAFE LUNA", from: "Maya Wallet", fee: "10", reference: "556677889900"),
-        Case(text: "You received P5940.00 from ECPay. A 2% fee P60.00 was applied for exceeding the P8000.00 monthly limit for OTC cash-in. Ref no. 7001234567892", type: "transfer", amount: "5940", title: "ECPay", from: "Cash", fee: "60", reference: "7001234567892"),
+        Case(text: "You received P3920.00 from ECPay. A 2% fee P80.00 was applied for exceeding the P8000.00 monthly limit for OTC cash-in. Ref no. 7001234567892", type: "transfer", amount: "3920", title: "ECPay", from: "Cash", fee: "80", reference: "7001234567892"),
     ]
 
     @Test(arguments: cases) func readsAnAlert(_ alert: Case) throws {
@@ -196,6 +212,7 @@ private struct Stub: EntrySuggesting {
         #expect(try ModelExpenseParser.merge([item("450.00", "food", title: "Netflix")], into: lost, context: context).drafts[0].title.isEmpty)
     }
 
+    #if canImport(FoundationModels)
     /// Runs only where Apple Intelligence is on. Whatever the model says, the numbers must hold.
     @available(iOS 26, *)
     @Test func theRealModelKeepsTheNumbers() async throws {
@@ -210,6 +227,7 @@ private struct Stub: EntrySuggesting {
             #expect(result.drafts.map(\.amount) == read(text).drafts.map(\.amount))
         }
     }
+    #endif
 }
 
 @MainActor

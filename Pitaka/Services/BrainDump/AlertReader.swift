@@ -14,10 +14,21 @@ struct AlertReader {
 
     /// Separates messages from ordinary notes. Every line ends up in one of them.
     func blocks(in text: String) -> [Block] {
+        // The email has blank lines of its own.
+        if LandbankMessageParser.recognizes(text) { return [.alert(text)] }
         // Two messages run together: "… Ref No. 123. You have paid …"
-        var text = text
-        text.replace(/(?<end>[.!])\s+(?<start>you(\s+have|.ve)?\s+(successfully\s+)?(paid|sent|received|transferred)\b)/.ignoresCase()) { "\($0.output.end)\n\($0.output.start)" }
-        return text.components(separatedBy: "\n").split { $0.trimmed.isEmpty }.flatMap { blocks(ofLines: Array($0)) }
+        return text.components(separatedBy: "\n").flatMap(messages).split { $0.trimmed.isEmpty }.flatMap { blocks(ofLines: Array($0)) }
+    }
+
+    /// "Success! You paid …" stays whole: a new message starts only after an amount.
+    private func messages(in line: String) -> [String] {
+        var messages: [String] = [], start = line.startIndex
+        for match in line.matches(of: /[.!]\s+(?<next>(success\w*[.!]\s+)?you(\s+have|.ve)?\s+(successfully\s+)?(paid|sent|received|transferred)\b)/.ignoresCase()) {
+            guard !scanner.amounts(in: String(line[start..<match.range.lowerBound])).isEmpty else { continue }
+            messages.append(String(line[start...match.range.lowerBound]))
+            start = match.next.startIndex
+        }
+        return messages + [String(line[start...])]
     }
 
     private func blocks(ofLines lines: [String]) -> [Block] {
@@ -46,8 +57,11 @@ struct AlertReader {
     }
 
     private func isAlert(_ line: String) -> Bool {
+        let isAction = line.contains(/\byou(\s+have|.ve)?\s+(successfully\s+)?(paid|sent|received|transferred|withdrawn|withdrew)\b/.ignoresCase())
+        // Even with its amount cut off, a message is never read as notes.
+        if isAction, line.contains(/\bref(erence)?\.?\s*(no|number|id|#)/.ignoresCase()) { return true }
         guard line.contains(/(₱|\bphp|\bp)\s?\d/.ignoresCase()) else { return false }
-        return line.contains(/\byou(\s+have|.ve)?\s+(successfully\s+)?(paid|sent|received|transferred|withdrawn|withdrew)\b/.ignoresCase())
+        return isAction
             || line.contains(/\b(debited|credited|charged)\b/.ignoresCase())
             || line.contains(/\b(payment|purchase|transfer|withdrawal|cash[\s-]?in)\s+of\s+(₱|php|p\s?\d)/.ignoresCase())
             || (line.contains(/\bref(erence)?\.?\s*(no|number|id|#)/.ignoresCase()) && line.count > 30)
@@ -56,7 +70,8 @@ struct AlertReader {
         line.contains(/^\s*(ref(erence)?|date|time|available|avail|balance|new balance|your (new )?balance|fee|service fee|instapay fee|convenience fee)\b/.ignoresCase())
     }
     private func isHeader(_ line: String) -> Bool {
-        line.count < 24 && scanner.amounts(in: line).isEmpty && (ParsedReceipt.Provider.named(in: line) != nil || line.contains(/^\s*(today|yesterday)\b/.ignoresCase()))
+        line.count < 32 && (line.contains(/^\s*(today|yesterday|(sun|mon|tue|wed|thu|fri|sat)[a-z]*)\b/.ignoresCase()) || line.contains(/^[^₱]*\d{1,2}:\d{2}(\s*[ap]m)?$/.ignoresCase())
+            || (ParsedReceipt.Provider.named(in: line) != nil && scanner.amounts(in: line).isEmpty))
     }
 
     /// Nil when no single amount could be read.
@@ -77,6 +92,7 @@ struct AlertReader {
             destination = cash
         } else if type == "transfer" {
             destination = place(of: receipt.destination, in: alert)
+            if let to = destination, OwnAccounts.verdict(on: receipt, identifiers: to.identifiers) == .someoneElse { destination = nil }
             // Money to anyone else is spending.
             if destination == nil || destination == source { type = "expense"; destination = nil }
         }
@@ -85,7 +101,7 @@ struct AlertReader {
         return ExpenseDraft(title: title, amount: amount, suggestedAccountName: source?.name, suggestedDestinationName: destination?.name,
                             suggestedCategory: type == "transfer" ? "" : RuleExpenseParser.category(title: title, type: type, context: context).id,
                             type: type, fee: receipt.fee.flatMap { $0 > 0 ? $0 : nil }, referenceNumber: receipt.referenceNumber,
-                            date: receipt.transactionDate, needsAttention: !isClear)
+                            date: receipt.transactionDate, needsAttention: !isClear || alert.contains("… "))
     }
 
     /// A pocket named in full wins, then the one the bank's own name stands for.

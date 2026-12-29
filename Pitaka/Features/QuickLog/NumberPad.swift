@@ -53,6 +53,35 @@ private struct KeyStyle: ButtonStyle {
     }
 }
 
+#if os(macOS)
+extension View {
+    /// The Mac's own number keys, in place of the pad.
+    func typesAmount(isActive: Bool, separator: String, press: @escaping (QuickLogModel.Key) -> Void) -> some View {
+        modifier(AmountTyping(isActive: isActive, separator: separator, press: press))
+    }
+}
+
+private struct AmountTyping: ViewModifier {
+    let isActive: Bool
+    let separator: String
+    let press: (QuickLogModel.Key) -> Void
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focusable().focusEffectDisabled().focused($isFocused)
+            .onAppear { isFocused = true }
+            .onChange(of: isActive) { _, new in if new { isFocused = true } }
+            .onKeyPress(phases: [.down, .repeat]) { key in
+                guard isActive, key.modifiers.subtracting(.numericPad).isEmpty else { return .ignored }
+                if key.key == .delete { press(.delete) } else if key.characters == separator || key.characters == "." { press(.separator) }
+                else if let digit = Int(key.characters), key.characters.count == 1 { press(.digit(digit)) } else { return .ignored }
+                return .handled
+            }
+    }
+}
+#endif
+
 /// A single choice shown as a pill, such as a fee.
 struct ChoiceChip: View {
     let title: String

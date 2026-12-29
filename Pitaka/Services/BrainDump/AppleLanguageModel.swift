@@ -1,8 +1,9 @@
+#if canImport(FoundationModels)
 import Foundation
 import FoundationModels
 
 /// Apple's on-device model. Works offline; don't swap in the cloud one from the same framework.
-@available(iOS 26, *)
+@available(iOS 26, macOS 26, *)
 actor AppleLanguageModel: EntrySuggesting {
     @Generable
     struct Answer {
@@ -49,3 +50,4 @@ actor AppleLanguageModel: EntrySuggesting {
         return answer.entries.map { SuggestedEntry(amount: $0.amount, fee: $0.fee, title: $0.title, category: $0.category, type: $0.type) }
     }
 }
+#endif

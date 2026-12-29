@@ -13,6 +13,7 @@ enum LedgerError: LocalizedError, Equatable {
     case sameAsset
     case notEnoughCoins(symbol: String, held: Decimal, needed: Decimal, date: Date)
     case noDifference
+    case correctionIsZero
     case notEditable
     case accountInUse
     case useAPocket(name: String)
@@ -22,6 +23,13 @@ enum LedgerError: LocalizedError, Equatable {
     case billNeedsRate(name: String)
     case accountNotEmpty(balance: Decimal)
     case assetHasTrades(symbol: String)
+    case nothingOwed
+    case tooMuchPaid(remaining: Decimal)
+    case belowPaid(Decimal)
+    case belowDebtPortion(Decimal)
+    case sharesTooLarge(total: Decimal)
+    case debtHasPayments
+    case changedMeanwhile
 
     var errorDescription: String? {
         switch self {
@@ -37,7 +45,8 @@ enum LedgerError: LocalizedError, Equatable {
         case let .notEnoughCoins(symbol, held, needed, date):
             "This needs \(Format.quantity(needed)) \(symbol), but you held \(Format.quantity(held)) on \(date.formatted(date: .abbreviated, time: .omitted)). Log the earlier buy first, or change the date or quantity."
         case .noDifference: "The actual balance already matches the ledger."
-        case .notEditable: "This entry can’t be edited. Delete it and log it again."
+        case .correctionIsZero: "That’s the balance Pitaka already had, so nothing needed adjusting. Delete this entry instead."
+        case .notEditable: "This entry can’t be changed that way. Delete it and log it again."
         case let .useAPocket(name): "Choose a pocket inside \(name)."
         case let .cannotHoldPockets(name): "\(name) can’t hold pockets because it already has its own money or is a pocket itself."
         case let .billAlreadyLogged(name): "\(name) is already logged for this period."
@@ -46,6 +55,13 @@ enum LedgerError: LocalizedError, Equatable {
         case .accountInUse: "This account has transactions or pockets, so it can’t be deleted. Archive it instead."
         case let .accountNotEmpty(balance):
             "Move or reconcile the remaining \(Format.money(balance)) before archiving."
+        case .nothingOwed: "This is already settled, so there’s nothing left to pay."
+        case let .tooMuchPaid(remaining): "Only \(Format.money(remaining)) is left on this. Enter that or less."
+        case let .belowPaid(paid): "\(Format.money(paid)) of this was already paid back, so the amount can’t be lower."
+        case let .belowDebtPortion(portion): "\(Format.money(portion)) of this belongs to an IOU, so the amount can’t be lower."
+        case let .sharesTooLarge(total): "The shares add up to more than the \(Format.money(total)) bill."
+        case .debtHasPayments: "Some of this was already paid back. Remove those payments first, under Owed to me in Accounts."
+        case .changedMeanwhile: "Something chosen here was removed by a sync in the meantime. Close this, then start again."
         case let .assetHasTrades(symbol): "Delete the \(symbol) trades in Activity first."
         }
     }
@@ -70,6 +86,8 @@ struct TransactionDraft {
     var note = ""
     var tags: [String] = []
     var referenceNumber = ""
+    /// The paused purchase this expense buys. Nil in an edit keeps what the row has.
+    var coolOffItemID: UUID?
 }
 
 /// Everything the bill editor can change.
@@ -116,7 +134,10 @@ struct LedgerService {
     @discardableResult
     func save(_ draft: TransactionDraft, editing existing: Transaction? = nil) throws -> Transaction {
         if let existing, existing.type == .adjustment || existing.linkID != nil { throw LedgerError.notEditable }
+        // Money lent or paid back always has an IOU behind it, so it starts in `DebtLedgerService`.
+        if draft.type.isDebt, existing?.debtEntryID == nil { throw LedgerError.notEditable }
         try validate(draft)
+        if let existing { try debts.checkEdit(of: existing, to: draft) }
         try ensureNotLogged(draft, excluding: existing?.id)
 
         let createdAt = existing?.createdAt ?? .now
@@ -135,8 +156,58 @@ struct LedgerService {
         fill(transaction, from: draft)
         transaction.createdAt = createdAt
         positions.forEach { apply($0.1, to: $0.0) }
-        try context.save()
+        do {
+            try debts.follow(transaction)
+            try settleCoolOff(transaction)
+        } catch { context.rollback(); throw error }
+        try saveOrRollBack()
         return transaction
+    }
+
+    private var debts: DebtLedgerService { DebtLedgerService(context: context) }
+
+    /// One row without saving, for `DebtLedgerService`, which saves it together with its IOU.
+    func write(_ draft: TransactionDraft, to existing: Transaction? = nil, debtEntryID: UUID? = nil) throws -> Transaction {
+        guard !draft.type.isCrypto else { throw LedgerError.notEditable }
+        try validate(draft)
+        let row = existing ?? Transaction(type: draft.type, amount: draft.amount)
+        if existing == nil { context.insert(row) }
+        fill(row, from: draft)
+        row.debtEntryID = debtEntryID
+        try settleCoolOff(row)
+        return row
+    }
+
+    /// Keeps a paused purchase in step with the expense that bought it. The caller saves.
+    private func settleCoolOff(_ row: Transaction) throws {
+        guard let id = row.coolOffItemID else { return }
+        let item = try context.fetch(FetchDescriptor<CoolOffItem>(predicate: #Predicate { $0.id == id })).first
+        if let item, row.type.isSpending {
+            // Correcting the expense later doesn't change when it was decided. A second expense for it leaves the first linked.
+            if item.status != .bought { item.markBought(by: row.id) }
+        } else {
+            // Not spending after all, or a sync removed the item in the meantime.
+            row.coolOffItemID = nil
+            try reopenCoolOff(row)
+        }
+    }
+
+    /// Undecided again, once the expense that bought it is gone. Two devices can each have logged one: then the other still buys it.
+    private func reopenCoolOff(_ row: Transaction) throws {
+        let id = row.id
+        for item in try context.fetch(FetchDescriptor<CoolOffItem>(predicate: #Predicate { $0.linkedTransactionID == id })) {
+            let itemID: UUID? = item.id
+            let others = try context.fetch(FetchDescriptor<Transaction>(predicate: #Predicate { $0.coolOffItemID == itemID && $0.id != id }, sortBy: [SortDescriptor(\.createdAt)]))
+            if let other = others.first(where: \.type.isSpending) { item.markBought(by: other.id, at: item.decidedAt ?? other.createdAt) } else { item.reopen() }
+        }
+    }
+
+    /// Unsaved changes could otherwise still be written later, after the person was told it failed.
+    private func saveOrRollBack() throws {
+        do { try context.commit() } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     /// Several everyday entries in one save: all of them or none. Not for coins, which depend on each other.
@@ -150,11 +221,7 @@ struct LedgerService {
             context.insert(transaction)
             fill(transaction, from: draft)
         }
-        do { try context.save() } catch {
-            // Otherwise unsaved rows could still be written later, after the person was told it failed.
-            context.rollback()
-            throw error
-        }
+        try saveOrRollBack()
     }
 
     private func fill(_ transaction: Transaction, from draft: TransactionDraft) {
@@ -175,9 +242,14 @@ struct LedgerService {
         transaction.note = draft.note.trimmed
         transaction.tags = draft.tags
         transaction.referenceNumber = draft.referenceNumber.trimmed
+        if let id = draft.coolOffItemID { transaction.coolOffItemID = id }
     }
 
-    func convert(_ draft: ConversionDraft) throws {
+    /// Writes both halves in one save. `existing` is either half of the conversion being corrected.
+    func convert(_ draft: ConversionDraft, editing existing: Transaction? = nil) throws {
+        let old = existing.map(linkedRows) ?? []
+        let oldSell = old.first { $0.type == .cryptoSell }, oldBuy = old.first { $0.type == .cryptoBuy }
+        guard existing == nil || (old.count == 2 && oldSell != nil && oldBuy != nil) else { throw LedgerError.notEditable }
         guard draft.from.id != draft.to.id else { throw LedgerError.sameAsset }
         guard draft.fromQuantity > 0, draft.toQuantity > 0 else { throw LedgerError.quantityRequired }
         guard draft.valueUSD > 0 else { throw LedgerError.amountRequired }
@@ -196,15 +268,24 @@ struct LedgerService {
         try validate(sell)
         try validate(buy)
         // Prove both halves are possible before writing either one.
-        _ = try position(of: draft.from, adding: [.init(draft: sell, createdAt: .now)])
-        _ = try position(of: draft.to, adding: [.init(draft: buy, createdAt: .now)])
+        let sellCreated = oldSell?.createdAt ?? .now, buyCreated = oldBuy?.createdAt ?? .now
+        let replaced = old.map { Optional($0.id) }
+        var positions = [(draft.from, try position(of: draft.from, excluding: replaced, adding: [.init(draft: sell, createdAt: sellCreated)])),
+                         (draft.to, try position(of: draft.to, excluding: replaced, adding: [.init(draft: buy, createdAt: buyCreated)]))]
+        for asset in old.compactMap(\.asset) where asset.id != draft.from.id && asset.id != draft.to.id {
+            positions.append((asset, try position(of: asset, excluding: replaced)))
+        }
 
-        let link = UUID()
-        let first = try save(sell)
-        let second = try save(buy)
-        first.linkID = link
-        second.linkID = link
-        try context.save()
+        let link = existing?.linkID ?? UUID()
+        for (row, leg, createdAt) in [(oldSell, sell, sellCreated), (oldBuy, buy, buyCreated)] {
+            let transaction = row ?? Transaction(type: leg.type, amount: leg.amount)
+            if row == nil { context.insert(transaction) }
+            fill(transaction, from: leg)
+            transaction.createdAt = createdAt
+            transaction.linkID = link
+        }
+        positions.forEach { apply($0.1, to: $0.0) }
+        try saveOrRollBack()
     }
 
     /// Records the gap between the ledger and the balance shown in the real app or wallet.
@@ -220,18 +301,20 @@ struct LedgerService {
         transaction.previousBalance = before
         transaction.reconciledBalance = actualBalance
         transaction.note = note.trimmed
-        try context.save()
+        try context.commit()
         return transaction
     }
 
-    /// Note, tags and reference stay editable even on audit entries.
-    func updateDetails(of transaction: Transaction, note: String, tags: [String], reference: String) throws {
-        for row in linkedRows(of: transaction) {
-            row.note = note.trimmed
-            row.tags = tags
-            row.referenceNumber = reference.trimmed
-        }
-        try context.save()
+    /// Fixes a mistyped reconcile. The balance Pitaka had back then stays, so only the gap changes.
+    func correct(_ row: Transaction, actualBalance: Decimal, date: Date, note: String, reference: String) throws {
+        guard row.type == .adjustment, let before = row.previousBalance else { throw LedgerError.notEditable }
+        guard actualBalance != before else { throw LedgerError.correctionIsZero }
+        row.amount = actualBalance - before
+        row.reconciledBalance = actualBalance
+        row.date = date
+        row.note = note.trimmed
+        row.referenceNumber = reference.trimmed
+        try saveOrRollBack()
     }
 
     /// Deletes a row, and the other half if it is part of a conversion.
@@ -241,10 +324,12 @@ struct LedgerService {
         var assets: [AssetHolding] = []
         for asset in rows.compactMap(\.asset) where !assets.contains(where: { $0.id == asset.id }) { assets.append(asset) }
         let positions = try assets.map { ($0, try position(of: $0, excluding: removed)) }
+        try rows.forEach(debts.release)
+        try rows.forEach(reopenCoolOff)
         rows.forEach(reopenBill)
         rows.forEach(context.delete)
         positions.forEach { apply($0.1, to: $0.0) }
-        try context.save()
+        try saveOrRollBack()
     }
 
     // MARK: Bills
@@ -257,7 +342,7 @@ struct LedgerService {
         let row = try save(TransactionDraft(type: .recurringBill, amount: amount, date: date, account: account, bill: bill,
                                             billPeriodKey: occurrence.periodKey, fxRateUsed: bill.isInBaseCurrency ? nil : rate))
         advanceMarker(of: bill, through: max(occurrence.dueDate, date))
-        try context.save()
+        try context.commit()
         return row
     }
 
@@ -275,12 +360,13 @@ struct LedgerService {
         guard let next = bill.unpaidOccurrences(through: end).first else { return }
         bill.lastLoggedPeriodKey = next.periodKey
         advanceMarker(of: bill, through: end)
-        try context.save()
+        try context.commit()
     }
 
     func save(_ draft: BillDraft, editing existing: RecurringBill? = nil, now: Date = .now) throws {
         guard !draft.name.trimmed.isEmpty else { throw LedgerError.nameRequired }
         guard draft.amount > 0 else { throw LedgerError.amountRequired }
+        try requirePresent([existing, draft.fundingAccount])
         if let account = draft.fundingAccount { try requirePostable(account) }
         let bill: RecurringBill
         if let existing {
@@ -310,14 +396,14 @@ struct LedgerService {
         bill.logoImageData = draft.logoImageData
         bill.fallbackSymbolName = draft.symbolName
         bill.notes = draft.notes.trimmed.isEmpty ? nil : draft.notes.trimmed
-        try context.save()
+        try context.commit()
     }
 
     /// Payments already logged stay in the ledger and keep the bill's name.
     func delete(_ bill: RecurringBill) throws {
         for row in bill.transactions where row.note.isEmpty { row.note = bill.name }
         context.delete(bill)
-        try context.save()
+        try context.commit()
     }
 
     /// Moves the marker over paid periods and stops at the first unpaid one, so paying January
@@ -354,27 +440,37 @@ struct LedgerService {
                               sortOrder: (siblings.map(\.sortOrder).max() ?? -1) + 1)
         context.insert(account)
         account.parent = parent
-        try context.save()
+        try context.commit()
         return account
     }
 
-    func update(_ account: Account, name: String, kind: AccountKind, isSpendable: Bool) throws {
-        account.name = name.trimmed
-        account.kind = kind
+    /// Whether this money counts in Safe to spend. Balances don't change.
+    func setSpendable(_ isSpendable: Bool, _ account: Account) throws {
+        try requirePostable(account)
         account.isSpendable = isSpendable
-        try context.save()
+        try saveOrRollBack()
     }
 
     func setArchived(_ archived: Bool, _ account: Account) throws {
         if archived, account.balance != 0 { throw LedgerError.accountNotEmpty(balance: account.balance) }
         account.isArchived = archived
-        try context.save()
+        try context.commit()
+    }
+
+    /// Saves the card stack's order, back to front. Accounts left out, such as archived ones, follow in their old order.
+    func setCardOrder(_ ids: [UUID]) throws {
+        let accounts = try context.fetch(FetchDescriptor<Account>()).filter { !$0.isPocket }
+        func place(_ account: Account) -> Int { ids.firstIndex(of: account.id) ?? ids.count + account.sortOrder }
+        for (index, account) in accounts.sorted(by: { (place($0), $0.name) < (place($1), $1.name) }).enumerated() where account.sortOrder != index {
+            account.sortOrder = index
+        }
+        try saveOrRollBack()
     }
 
     func delete(_ account: Account) throws {
         guard !account.hasActivity, !account.isContainer else { throw LedgerError.accountInUse }
         context.delete(account)
-        try context.save()
+        try context.commit()
     }
 
     @discardableResult
@@ -384,25 +480,31 @@ struct LedgerService {
         let holding = AssetHolding(coinID: coinID, symbol: symbol, name: name, assetClass: assetClass,
                                    sortOrder: (all.map(\.sortOrder).max() ?? -1) + 1)
         context.insert(holding)
-        try context.save()
+        try context.commit()
         return holding
     }
 
     /// Moves a coin between the stablecoin and crypto buckets.
     func setClass(_ assetClass: AssetClass, of asset: AssetHolding) throws {
         asset.assetClass = assetClass
-        try context.save()
+        try context.commit()
     }
 
     func delete(_ asset: AssetHolding) throws {
         guard try trades(of: asset).isEmpty else { throw LedgerError.assetHasTrades(symbol: asset.symbol) }
         context.delete(asset)
-        try context.save()
+        try context.commit()
     }
 
     // MARK: Validation
 
+    /// A sync can remove something while a form that uses it is open.
+    private func requirePresent(_ models: [(any PersistentModel)?]) throws {
+        if models.contains(where: { $0.map { $0.modelContext == nil } ?? false }) { throw LedgerError.changedMeanwhile }
+    }
+
     private func validate(_ draft: TransactionDraft) throws {
+        try requirePresent([draft.account, draft.destinationAccount, draft.asset, draft.bill])
         // A zero-cost buy is allowed: airdrops, gifts, or coins with an unknown cost.
         guard draft.amount > 0 || (draft.type == .cryptoBuy && draft.amount == 0) else {
             throw LedgerError.amountRequired
@@ -412,9 +514,9 @@ struct LedgerService {
         guard fee >= 0 else { throw LedgerError.feeInvalid }
 
         switch draft.type {
-        case .expense, .income, .fee, .recurringBill:
+        case .expense, .income, .fee, .recurringBill, .loanGiven, .loanRepayment, .borrowed, .debtPaid:
             guard draft.account != nil else { throw LedgerError.accountRequired }
-            if draft.type == .income, fee >= draft.amount { throw LedgerError.feeInvalid }
+            if [.income, .loanRepayment, .borrowed].contains(draft.type), fee >= draft.amount { throw LedgerError.feeInvalid }
         case .transfer:
             guard let from = draft.account, let to = draft.destinationAccount else { throw LedgerError.accountRequired }
             guard from.id != to.id else { throw LedgerError.sameAccount }
@@ -451,7 +553,8 @@ struct LedgerService {
         return try context.fetch(FetchDescriptor<Transaction>()).filter { $0.asset?.id == id && $0.type.isCrypto }
     }
 
-    private func linkedRows(of transaction: Transaction) -> [Transaction] {
+    /// A row, or both halves of a conversion.
+    func linkedRows(of transaction: Transaction) -> [Transaction] {
         guard let link = transaction.linkID else { return [transaction] }
         let rows = (try? context.fetch(FetchDescriptor<Transaction>()))?.filter { $0.linkID == link } ?? []
         return rows.isEmpty ? [transaction] : rows

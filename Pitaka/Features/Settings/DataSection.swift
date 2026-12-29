@@ -11,6 +11,8 @@ struct DataSection: View {
 
     @Environment(MarketStore.self) private var market
     @Environment(\.modelContext) private var context
+    @Environment(\.peerSync) private var sync
+    @Environment(\.syncMerging) private var merging
     @State private var outcome: Outcome?
     @State private var file: BackupFile?
     @State private var isSaving = false
@@ -59,9 +61,9 @@ struct DataSection: View {
             Button("Erase all data", role: .destructive) { confirmsErase = true }.foregroundStyle(AppTheme.loss)
                 .confirmationDialog("Erase every account, bill and entry?", isPresented: $confirmsErase, titleVisibility: .visible) {
                     Button("Erase everything", role: .destructive, action: erase)
-                } message: { Text("Pitaka starts again with its default accounts at zero. This can’t be undone.") }
+                } message: { Text("Pitaka starts again with its default accounts at zero. \(sync?.trusted.isEmpty ?? true ? "" : "Your other device keeps its copy. ")This can’t be undone.") }
         } footer: {
-            Text("Your ledger stays on this iPhone. \(AppDefaults.cryptoEnabled ? "Only coin names and searches are sent out, to look up prices." : "Only exchange rate requests are sent out.")").foregroundStyle(AppTheme.muted)
+            Text("Your ledger stays on this \(Platform.deviceKind)\(sync?.trusted.isEmpty ?? true ? "" : " and the devices you sync with"). \(AppDefaults.cryptoEnabled ? "Only coin names and searches are sent out, to look up prices." : "Only exchange rate requests are sent out.")").foregroundStyle(AppTheme.muted)
         }
     }
 
@@ -89,15 +91,24 @@ struct DataSection: View {
         do {
             try backup.restore(into: context)
             outcome = .done("Restored \(backup.contents).")
-            Task { await market.refresh(in: context) }
+            Task {
+                await market.forgetCharts()
+                await market.refresh(in: context)
+            }
         } catch { outcome = .failed(error.localizedDescription) }
     }
 
     private func erase() {
         do {
             try SeedData.eraseEverything(in: context)
+            OwnAccounts().clear()
+            AppConfiguration.defaults.removeObject(forKey: CoolOffHourlyRate.storageKey)
             close()
-            Task { await market.refresh(in: context) }
+            Task {
+                // Copies made before a sync hold the same entries.
+                await merging?.deleteBackups()
+                await market.refresh(in: context)
+            }
         } catch { outcome = .failed(error.localizedDescription) }
     }
 }

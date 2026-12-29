@@ -4,11 +4,19 @@ import SwiftUI
 /// Owned stablecoins, owned crypto and the watchlist, below the account cards.
 struct CoinsSectionView: View {
     @Environment(MarketStore.self) private var market
+    @Environment(\.modelContext) private var context
     @Query(sort: \AssetHolding.sortOrder) private var assets: [AssetHolding]
+    @AppStorage(CoinBadge.storageKey) private var badge = CoinBadge.percent
+    @AppStorage(PriceDisplay.storageKey) private var prefersBase = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var addsCoin = false
+    /// The coin whose chart is open: a sheet on iPhone, the pane beside the accounts on the Mac.
+    @Binding var opened: AssetHolding?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {
+            // Watched coins are always listed, so the switch sits above everything it changes.
+            if !assets.isEmpty { switches }
             ForEach(AssetClass.allCases) { assetClass in
                 let owned = assets.filter { !$0.isWatchlistOnly && $0.assetClass == assetClass }
                 if !owned.isEmpty { group(assetClass.title, owned) }
@@ -18,6 +26,26 @@ struct CoinsSectionView: View {
         }
         .padding(.horizontal, Space.l)
         .sheet(isPresented: $addsCoin) { CoinSearchView() }
+        #if os(iOS)
+        .sheet(item: $opened) { CryptoDetailChartView(asset: $0) }
+        #endif
+        .sensoryFeedback(.selection, trigger: badge)
+        // A preview or a tab opened on its own still needs prices.
+        .task { await market.refreshIfStale(in: context) }
+    }
+
+    private var switches: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.m))
+        return layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(badge.caption) \(Platform.isMac ? "Click" : "Tap") one to switch.").foregroundStyle(AppTheme.muted)
+                if assets.contains(where: \.isSamplePrice) { Text("Sample prices, not live.").foregroundStyle(AppTheme.caution) }
+            }
+            .font(.footnote).fixedSize(horizontal: false, vertical: true)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            PriceCurrencyPicker().fixedSize()
+        }
+        .padding(.horizontal, Space.l)
     }
 
     private var watchlist: some View {
@@ -52,69 +80,11 @@ struct CoinsSectionView: View {
     private func rows(_ coins: [AssetHolding]) -> some View {
         VStack(spacing: 0) {
             ForEach(coins) { coin in
-                NavigationLink { CoinDetailView(asset: coin) } label: {
-                    CoinRow(asset: coin, rate: market.usdRate)
-                        .padding(.horizontal, Space.l).padding(.vertical, Space.m)
-                        .frame(maxWidth: .infinity, minHeight: CardMetrics.hitTarget, alignment: .leading).contentShape(.rect)
-                }
-                .buttonStyle(.plain)
+                CryptoTickerRow(asset: coin, snapshot: market.snapshots[coin.coinID], prices: PriceDisplay(prefersBase: prefersBase, usdRate: market.usdRate),
+                                usdRate: market.usdRate, badge: badge) { opened = coin } nextBadge: { withAnimation(.snappy(duration: 0.25)) { badge = badge.next } }
                 if coin.id != coins.last?.id { Divider().padding(.leading, Space.l) }
             }
         }
         .background(surface)
-    }
-}
-
-/// Owned coins lead with what they're worth; watched coins lead with their price.
-struct CoinRow: View {
-    let asset: AssetHolding
-    let rate: Decimal?
-
-    var body: some View {
-        AdaptiveRow {
-            Text(asset.name)
-            Group {
-                if asset.isWatchlistOnly {
-                    Text(asset.symbol)
-                } else {
-                    Text("\(Format.quantity(asset.quantity)) \(asset.symbol)").privacyMasked()
-                    if asset.hasPrice { Text("Price \(Format.usd(asset.currentPriceUSD))") }
-                    if asset.assetClass == .crypto { Text("Avg buy \(Format.usd(asset.averageBuyPriceUSD))") }
-                }
-            }
-            .font(.subheadline).foregroundStyle(AppTheme.muted)
-            if asset.isSamplePrice { Text("Sample price").font(.footnote).foregroundStyle(AppTheme.caution) }
-        } trailing: {
-            if !asset.hasPrice {
-                Text("No price yet").foregroundStyle(AppTheme.muted)
-            } else if asset.isWatchlistOnly {
-                Text(Format.usd(asset.currentPriceUSD))
-                ChangeLabel(percent: asset.change24hPercent).font(.subheadline)
-            } else {
-                Text(rate.map { Format.money(asset.valueUSD * $0) } ?? Format.usd(asset.valueUSD)).privacyMasked()
-                HStack(spacing: Space.xs) {
-                    ChangeLabel(percent: asset.change24hPercent)
-                    if asset.change24hPercent != nil { Text("24h").foregroundStyle(AppTheme.muted).accessibilityHidden(true) }
-                }
-                .font(.subheadline)
-                if asset.assetClass == .crypto { ProfitLabel(asset: asset, isNamedAloud: true).font(.subheadline) }
-            }
-        }
-        .monospacedDigit()
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// Unrealized gain or loss, in dollars and as a percentage of cost.
-struct ProfitLabel: View {
-    let asset: AssetHolding
-    /// For rows that don't already name the number on screen.
-    var isNamedAloud = false
-
-    var body: some View {
-        let text = Format.usdSigned(asset.unrealizedPnLUSD) + (asset.unrealizedPnLPercent.map { " (\(Format.percentSigned($0)))" } ?? "")
-        SignedAmount(text: text, value: asset.unrealizedPnLUSD)
-            .accessibilityLabel(isNamedAloud ? "Unrealized gain or loss \(text)" : text)
-            .privacyMasked()
     }
 }

@@ -41,6 +41,8 @@ enum AssetClass: String, CaseIterable, Identifiable, Sendable {
 
 enum TransactionType: String, CaseIterable, Identifiable, Sendable {
     case expense, income, transfer, fee, recurringBill, cryptoBuy, cryptoSell, adjustment
+    /// Lending and getting it back, then borrowing and paying it back. Never spending or income.
+    case loanGiven, loanRepayment, borrowed, debtPaid
 
     var id: String { rawValue }
     var title: String {
@@ -53,6 +55,10 @@ enum TransactionType: String, CaseIterable, Identifiable, Sendable {
         case .cryptoBuy: "Crypto buy"
         case .cryptoSell: "Crypto sell"
         case .adjustment: "Adjustment"
+        case .loanGiven: "Lent"
+        case .loanRepayment: "Paid back to you"
+        case .borrowed: "Borrowed"
+        case .debtPaid: "Paid back by you"
         }
     }
     var symbolName: String {
@@ -65,9 +71,12 @@ enum TransactionType: String, CaseIterable, Identifiable, Sendable {
         case .cryptoBuy: "bitcoinsign.circle"
         case .cryptoSell: "arrow.uturn.up.circle"
         case .adjustment: "checkmark.circle"
+        case .loanGiven, .debtPaid: "person.crop.circle.badge.minus"
+        case .loanRepayment, .borrowed: "person.crop.circle.badge.plus"
         }
     }
     var isCrypto: Bool { self == .cryptoBuy || self == .cryptoSell }
+    var isDebt: Bool { [.loanGiven, .loanRepayment, .borrowed, .debtPaid].contains(self) }
     /// Money that left for good: what "spent this month" adds up.
     var isSpending: Bool { self == .expense || self == .recurringBill || self == .fee }
 }

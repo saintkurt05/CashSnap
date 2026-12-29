@@ -17,6 +17,9 @@ final class Account {
     var sortOrder: Int
     var isArchived: Bool
     var createdAt: Date
+    /// When this last changed, and on which device. Set by `ModelContext.commit()`, and decides which version sync keeps.
+    var updatedAt: Date = Date()
+    var lastModifiedByDeviceID: String = ""
 
     var parent: Account?
     @Relationship(deleteRule: .deny, inverse: \Account.parent)

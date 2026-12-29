@@ -101,6 +101,7 @@ struct ReconcileSheet: View {
                 }
             }
         }
+        .sheetSize()
         .presentationDetents([.medium, .large])
         .sensoryFeedback(.success, trigger: savedCount)
         .onChange(of: amountText) { clearMessages() }
