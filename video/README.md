@@ -11,6 +11,9 @@ npm run typecheck
 ```
 
 - `LinkedInFeed4x5` (1080 × 1350) is the one to post. `LinkedInWide16x9` (1920 × 1080) shares its scenes.
+- `VerticalAd9x16` (1080 × 1920) is the 15-second ad for TikTok, Reels and Shorts. It is all in `src/Ad.tsx`. Render it with `npm run render:ad`, which writes `out/ad-9x16.mp4`.
+- `FlowAd9x16` (1080 × 1920, 60 fps) is the animated 22-second ad with the peso coin and voiceover, all in `src/FlowAd.tsx`. `npm run render:flow` writes `out/flow-ad-9x16.mp4`. Its voice, `public/audio/voice/flow-ad-english.mp3`, was made with ElevenLabs and stays out of git, so keep a copy.
+- `LaunchAd9x16` (1080 × 1920, 60 fps) is the 28-second launch film: light ribbons, then the camera flies through the app's screens, redrawn in `src/LaunchAd.tsx`. `npm run render:launch` writes `out/launch-ad-9x16.mp4`. Its music, `public/audio/bgm-launch.mp3`, was made with ElevenLabs and stays out of git, so keep a copy.
 - The scenes are in `src/scenes`, and their timing is in `src/timing.ts`.
 - Screenshots come straight from `../docs/screenshots`, through a link in `public/`. If one is missing, a drawn placeholder takes its place and the log names the file to add.
 - The crosshair in the chart scene follows the line in the screenshots. After retaking the crypto screenshots, trace the line again in `src/curves.ts`.
