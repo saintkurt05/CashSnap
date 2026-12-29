@@ -30,6 +30,9 @@
     "generate:audio": "node scripts/generate-audio.mjs",
     "render:4x5": "npx remotion render LinkedInFeed4x5 out/linkedin-4x5.mp4 --codec=h264 --pixel-format=yuv420p --color-space=bt709 --crf=16 --audio-codec=aac --audio-bitrate=192k",
     "render:16x9": "npx remotion render LinkedInWide16x9 out/linkedin-16x9.mp4 --codec=h264 --pixel-format=yuv420p --color-space=bt709 --crf=16 --audio-codec=aac --audio-bitrate=192k",
+    "render:ad": "npx remotion render VerticalAd9x16 out/ad-9x16.mp4 --codec=h264 --pixel-format=yuv420p --color-space=bt709 --crf=16 --audio-codec=aac --audio-bitrate=192k",
+    "render:flow": "npx remotion render FlowAd9x16 out/flow-ad-9x16.mp4 --codec=h264 --pixel-format=yuv420p --color-space=bt709 --crf=16 --audio-codec=aac --audio-bitrate=192k",
+    "render:launch": "npx remotion render LaunchAd9x16 out/launch-ad-9x16.mp4 --codec=h264 --pixel-format=yuv420p --color-space=bt709 --crf=16 --audio-codec=aac --audio-bitrate=192k",
     "render:linkedin": "npm run browser && npm run generate:audio && npm run render:4x5 && npm run render:16x9",
     "typecheck": "npx tsc --noEmit",
     "lint": "eslint src && tsc"
