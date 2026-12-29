@@ -44,6 +44,24 @@ enum Platform {
         #endif
     }
 
+    /// Where notifications are allowed again after being turned off.
+    @MainActor static var notificationSettingsURL: URL? {
+        #if os(macOS)
+        URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
+        #else
+        URL(string: UIApplication.openNotificationSettingsURLString)
+        #endif
+    }
+
+    /// On the Mac, switching the screen would close its sheet and lose what was typed. Tabs on iPhone keep theirs.
+    @MainActor static var hasOpenSheet: Bool {
+        #if os(macOS)
+        NSApplication.shared.windows.contains { $0.attachedSheet != nil }
+        #else
+        false
+        #endif
+    }
+
     static func hasSymbol(_ name: String) -> Bool {
         #if os(macOS)
         NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil

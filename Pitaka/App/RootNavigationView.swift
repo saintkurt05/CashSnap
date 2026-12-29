@@ -19,6 +19,7 @@ struct RootNavigationView: View {
             .sheet(isPresented: $navigation.isSyncing) { DeviceSyncView(syncsNow: true) }
             .sheet(isPresented: $navigation.isShowingVault) { CoolOffVaultSheet() }
             .modifier(CoolOffReminders())
+            .modifier(DueReminders())
             .onAppear { ScreenshotDemo.open(navigation) }
             #if os(iOS)
             .onChange(of: QuickLogRequest.shared.isWaiting, initial: true) { _, isWaiting in

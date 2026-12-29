@@ -84,6 +84,15 @@ Settings > Automatic logging has the steps for a Shortcuts automation that hands
 - **Try a message** shows how a text would be logged without saving it.
 - Email automations need the account in Apple's Mail app.
 
+## Reminders
+
+Turn on **Bills and debts** in Settings > Reminders.
+
+- One notification at 9 AM, 3 days before and on the day, for unpaid bills and for money you owe that has a **Pay back by** date.
+- It never shows amounts. Names are left out too while balances are hidden or the app lock is on.
+- Anything you mark as paid drops off. Bills and debts are planned up to 60 days ahead, so open CashSnap now and then to keep them coming.
+- Each device has its own switch, so your iPhone and Mac don't both remind you.
+
 ## Privacy
 
 - **Hide balances:** the eye button swaps every amount for a bar of fixed width.

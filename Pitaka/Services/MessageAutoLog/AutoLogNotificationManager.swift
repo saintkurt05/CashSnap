@@ -1,8 +1,8 @@
 import Foundation
 import UserNotifications
 
-/// Says what was logged without asking, and offers to undo it. Also passes on answers to cool-off reminders,
-/// because the system has room for one delegate and one set of categories.
+/// Says what was logged without asking, and offers to undo it. Also passes on answers to cool-off reminders
+/// and taps on due reminders, because the system has room for one delegate and one set of categories.
 @MainActor
 final class AutoLogNotificationManager: NSObject {
     static let shared = AutoLogNotificationManager()
@@ -56,6 +56,10 @@ extension AutoLogNotificationManager: @preconcurrency UNUserNotificationCenterDe
         if let (action, item) = CoolOffNotificationScheduler.action(for: response.actionIdentifier, userInfo: response.notification.request.content.userInfo) {
             Task { await CoolOffRequest.shared.answer(action, for: item); completionHandler() }
             return
+        }
+        if let screen = DueReminder.screen(for: response.actionIdentifier, userInfo: response.notification.request.content.userInfo) {
+            DueReminderRequest.shared.screen = screen
+            return completionHandler()
         }
         guard response.actionIdentifier == Self.undo, let raw = response.notification.request.content.userInfo[Self.rowKey] as? String, let id = UUID(uuidString: raw) else {
             return completionHandler()
