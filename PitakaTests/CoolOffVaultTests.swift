@@ -646,6 +646,16 @@ private final class Settings {
 private final class Folder {
     let url = URL.temporaryDirectory.appending(path: "CoolOffVaultTests-\(UUID().uuidString)")
     var store: URL { url.appending(path: "test.store") }
-    init() { try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
-    deinit { try? FileManager.default.removeItem(at: url) }
+    init() {
+        Self.sweep
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    /// Clears what earlier runs left, once, before this run makes its first folder.
+    /// Nothing is deleted during a run: SQLite can still have a store open after its container is let go.
+    private static let sweep: Void = {
+        let files = FileManager.default
+        let left = (try? files.contentsOfDirectory(at: .temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
+        for folder in left where folder.lastPathComponent.hasPrefix("CoolOffVaultTests-") { try? files.removeItem(at: folder) }
+    }()
 }
