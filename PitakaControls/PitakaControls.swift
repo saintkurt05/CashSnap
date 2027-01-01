@@ -3,7 +3,10 @@ import WidgetKit
 
 @main
 struct PitakaControls: WidgetBundle {
-    var body: some Widget { QuickLogControl() }
+    var body: some Widget {
+        QuickLogControl()
+        SafeToSpendWidget()
+    }
 }
 
 /// For Control Center, the Lock Screen's corners and the Action button.

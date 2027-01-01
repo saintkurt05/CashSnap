@@ -297,7 +297,7 @@ private struct ItemRow<Detail: View, Below: View>: View {
 }
 
 /// Edit and delete, by swipe or by holding the row. No destructive role: the list would drop the row before you confirm.
-private struct ItemActions: ViewModifier {
+struct ItemActions: ViewModifier {
     let edit: () -> Void
     let delete: () -> Void
 

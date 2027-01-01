@@ -11,6 +11,9 @@ struct PitakaApp: App {
         // Lets Siri offer the categories by name.
         PitakaShortcuts.updateAppShortcutParameters()
         AutoLogNotificationManager.shared.start()
+        #if os(iOS)
+        WidgetUpdater.start()
+        #endif
     }
 
     var body: some Scene {

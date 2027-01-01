@@ -1,18 +1,20 @@
 import Foundation
 
-/// Spendable money, minus bills and debts due before payday (or through the chosen day) and an optional buffer, spread over the days left.
+/// Spendable money, minus bills and debts due before payday (or through the chosen day), an optional buffer and what is set aside for savings goals, spread over the days left.
 struct SafeToSpendCalculator: Sendable {
     /// The buffer's `@AppStorage` key. Stored with `DecimalStorage`.
     static let bufferKey = "safetyBuffer"
 
     var payday: PaydaySchedule
     var buffer: Decimal = 0
+    /// `setAsideTotal` of every `SavingsGoal`. Whoever builds one of these must pass it, or screens disagree.
+    var setAside: Decimal = 0
     var calendar = Calendar.current
 
     func snapshot(holdings: [SafeToSpendSnapshot.Holding], parked: [SafeToSpendSnapshot.Holding] = [], unpaid: [DueBill] = [],
                   paid: [SafeToSpendSnapshot.PaidBill] = [], debts: [SafeToSpendSnapshot.Debt] = [], now: Date = .now) -> SafeToSpendSnapshot {
         let next = payday.nextPayday(after: now, calendar: calendar)
-        return SafeToSpendSnapshot(holdings: holdings, parked: parked, unpaid: unpaid.filter { $0.dueDate < next }, paid: paid, buffer: max(0, buffer),
+        return SafeToSpendSnapshot(holdings: holdings, parked: parked, unpaid: unpaid.filter { $0.dueDate < next }, paid: paid, buffer: max(0, buffer), setAside: max(0, setAside),
                                    nextPayday: next, daysUntilPayday: payday.daysUntilPayday(from: now, calendar: calendar), isPayday: payday.isPayday,
                                    debts: debts.filter { $0.dueDate.map { $0 < next } ?? false }, undatedDebts: debts.filter { $0.dueDate == nil }, calendar: calendar)
     }

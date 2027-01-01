@@ -23,4 +23,5 @@ final class AppNavigation {
     var isLogging = false
     var isSyncing = false
     var isShowingVault = false
+    var isShowingGoals = false
 }

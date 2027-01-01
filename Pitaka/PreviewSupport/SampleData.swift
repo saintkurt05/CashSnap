@@ -44,6 +44,9 @@ enum SampleData {
         let skipped = CoolOffItem(title: "Desk lamp", estimatedPricePHP: 1_350, now: day(3))
         context.insert(skipped)
         skipped.skip(at: now)
+        let laptop = SavingsGoal(name: "New laptop", target: 45_000, now: day(20))
+        context.insert(laptop)
+        laptop.setAside = 12_500
         try context.save()
 
         let debts = DebtLedgerService(context: context)

@@ -4,11 +4,12 @@ import SwiftUI
 /// The Overview tab: what you have, what you can spend, and what's coming up.
 struct OverviewView: View {
     private enum Destination: Identifiable {
-        case settings, safeToSpend, review(Date)
+        case settings, safeToSpend, limits, review(Date)
         var id: String {
             switch self {
             case .settings: "settings"
             case .safeToSpend: "safeToSpend"
+            case .limits: "limits"
             case let .review(month): "review-\(month.timeIntervalSince1970)"
             }
         }
@@ -32,8 +33,10 @@ struct OverviewView: View {
     @AppStorage(NetWorth.countsOwedKey) private var countsOwed = false
     @Query private var people: [DebtPerson]
     @Query private var coolOffs: [CoolOffItem]
+    @Query private var goals: [SavingsGoal]
     @AppStorage(PaydaySchedule.storageKey) private var payday = AppDefaults.payday
     @AppStorage(SafeToSpendCalculator.bufferKey) private var buffer = ""
+    @AppStorage(CategoryLimits.storageKey) private var limits = CategoryLimits()
     @AppStorage(MoneyForecast.dailyAmountKey) private var dailyAmount = ""
     @State private var sheet: Destination?
     @State private var edit: EntryEdit?
@@ -50,9 +53,11 @@ struct OverviewView: View {
                     // The Mac has a Settings window, under the app's own menu.
                     if Platform.isMac {
                         Button("Cool-off vault", systemImage: "hourglass") { navigation.isShowingVault = true }.help("Cool-off vault")
+                        Button("Savings goals", systemImage: "target") { navigation.isShowingGoals = true }.help("Savings goals")
                     } else {
                         Menu("More", systemImage: "ellipsis.circle") {
                             Button("Cool-off vault", systemImage: "hourglass") { navigation.isShowingVault = true }
+                            Button("Savings goals", systemImage: "target") { navigation.isShowingGoals = true }
                             AppearancePicker()
                             Button("Settings", systemImage: "gearshape") { sheet = .settings }
                         }
@@ -65,6 +70,7 @@ struct OverviewView: View {
                 switch destination {
                 case .settings: NavigationStack { SettingsView() }
                 case .safeToSpend: SafeToSpendDetailSheet()
+                case .limits: CategoryLimitsSheet()
                 case let .review(month): MonthReviewSheet(month: month)
                 }
             }
@@ -79,8 +85,10 @@ struct OverviewView: View {
                 owedSection
                 safeToSpendSection
                 coolOffSection
+                goalsSection
                 upcomingSection
                 recentSection
+                limitsSection
                 monthSection
             }
             .themedRows()
@@ -93,7 +101,7 @@ struct OverviewView: View {
         ScrollView {
             HStack(alignment: .top, spacing: Space.xl) {
                 column { netWorthSection; recentSection }
-                column { safeToSpendSection; coolOffSection; runwaySection; owedSection; upcomingSection; monthSection }
+                column { safeToSpendSection; coolOffSection; goalsSection; runwaySection; owedSection; upcomingSection; limitsSection; monthSection }
             }
             .frame(maxWidth: 1200).padding(Space.xl).frame(maxWidth: .infinity)
         }
@@ -252,7 +260,7 @@ struct OverviewView: View {
                 Button("Go to Accounts", action: openAccounts)
             }
         } else {
-            let calculator = SafeToSpendCalculator(payday: payday, buffer: DecimalStorage.decode(buffer))
+            let calculator = SafeToSpendCalculator(payday: payday, buffer: DecimalStorage.decode(buffer), setAside: goals.setAsideTotal)
             let safe = calculator.snapshot(accounts: accounts, bills: bills, people: people, rate: market.usdRate)
             Section {
                 Button { sheet = .safeToSpend } label: {
@@ -354,6 +362,25 @@ struct OverviewView: View {
         }
     }
 
+    // MARK: Savings goals
+
+    @ViewBuilder private var goalsSection: some View {
+        if !goals.isEmpty {
+            Section {
+                Button { navigation.isShowingGoals = true } label: {
+                    HStack(spacing: Space.s) {
+                        ValueRow("Set aside for goals") { Text(Format.money(goals.setAsideTotal)).contentTransition(.numericText()).privacyMasked() }
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+                    }
+                    .font(.subheadline).foregroundStyle(AppTheme.muted).frame(minHeight: Platform.rowHeight).contentShape(.rect)
+                }
+                .rowButtonStyle()
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Opens your savings goals")
+            }
+        }
+    }
+
     // MARK: Lists
 
     private var upcomingSection: some View {
@@ -384,7 +411,23 @@ struct OverviewView: View {
             }
             if suggested != current.month { reviewButton(suggested) }
             if !totals.isEmpty { reviewButton(current.month) }
+            if !totals.isEmpty, limits.budgets(transactions).isEmpty { limitsButton("Set category limits") }
         }
+    }
+
+    /// Only once a limit is set. The way there is in the month's section.
+    @ViewBuilder private var limitsSection: some View {
+        let budgets = limits.budgets(transactions)
+        if !budgets.isEmpty {
+            Section(muted: "Limits, \(monthName(.now))") {
+                ForEach(budgets) { CategoryBudgetRow(budget: $0) }
+                limitsButton("Change limits")
+            }
+        }
+    }
+
+    private func limitsButton(_ title: String) -> some View {
+        Button(title, systemImage: "gauge.with.dots.needle.33percent") { sheet = .limits }
     }
 
     private func reviewButton(_ month: Date) -> some View {

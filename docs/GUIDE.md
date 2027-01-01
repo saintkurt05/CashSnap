@@ -9,7 +9,8 @@ How each part works. The [README](../README.md) has the overview and the setup.
 - **Pockets** hold the money; their institution shows the total. Each pocket is marked spendable or not.
 - **Three buckets:** base-currency accounts, US dollar stablecoins, and volatile crypto.
 - **Safe to spend** is what your spendable accounts hold, minus unpaid bills and debts due before your next payday, anything overdue, and an optional buffer. Split over the days left, it becomes a daily pace, rounded down. Tap it to see the sums, choose which accounts count, set your payday (15th and 30th, monthly or every 2 weeks), or try out a purchase.
-  - **No fixed payday?** Set Payday to **Not fixed**, then use **Check until** to pick the end of a month or any date. Your money is spread up to that day.
+  - **No fixed payday?** Set Payday to **Not fixed**, then use **Check until** to pick the end of a month or any date. Your money is spread up to that day. Logging a stipend, allowance or salary yourself asks how long it should last. One read from a bank message doesn't ask.
+- **Category limits:** tap **Set category limits** under this month's spending on Overview. What is left shows there and while you log. Bills and fees don't count, nothing blocks you from going over, and limits sync with your other settings.
   - **Debts you owe** are subtracted when their pay-back date falls in that stretch or has passed. Debts without a date are only pointed out.
   - **How long will it last?** Enter a daily amount to see the last day your money covers. Each bill and debt is paid on its day, and no new money is assumed. When a stipend arrives, log it and both answers go up.
   - **Day by day** charts that money going down over the next months, with each bill and debt marked. Drag across it to read any day. The weeks below list what is due and what is left, and point out the one with the most to pay.
@@ -51,6 +52,10 @@ For something you want but don't need today. Tap **Pause 48h instead** while log
 - **See the cost first:** what is left per day until payday or the day you chose, how many days of usual spending it equals, and hours of work if you enter your hourly pay. That pay stays on the device.
 - **Reminders hide the name and price** while balances are hidden or the app lock is on.
 
+## Savings goals
+
+Open **Savings goals** from the menu on Overview, add a name and a target, then tap the goal to set money aside or take it back. The money stays in its account and no balance changes: it only stops counting in Safe to spend. Savings in an account you left out of Safe to spend need no amount here, or they'd be subtracted twice. If two devices change the same goal before a sync, the later change is kept.
+
 ## Logging and bills
 
 - **The + button** is on every tab. Type an amount, tap a category, tap Save. The account you last used for that category is already chosen.
@@ -72,6 +77,7 @@ For something you want but don't need today. Tap **Pause 48h instead** while log
 Open Settings > Shortcuts to see what CashSnap offers, or ask Siri to log an expense.
 
 - **Control Center and Lock Screen:** add the Quick log control. One tap opens the number pad.
+- **Home Screen widget:** hold the CashSnap icon and pick a widget size. It shows what is safe to spend each day, and hides the amount while balances are hidden or the app lock is on. The **+** on the medium size opens the number pad.
 - **Back Tap:** make a shortcut with Log expense. Then in iPhone Settings, open Accessibility > Touch > Back Tap and choose it.
 - **Action button:** on iPhones that have one, assign Quick log or Log expense.
 
@@ -141,7 +147,7 @@ Pitaka/
   Models/            SwiftData models and schema versions
   Services/          ledger, totals, bill dates, prices, export and backup
                      (Crypto/ holds CoinGecko and the price charts, Debt/ the IOUs,
-                     CoolOff/ paused purchases,
+                     CoolOff/ paused purchases, Goals/ savings goals,
                      Sync/ the merge and Wi-Fi, Platform/ what differs on the Mac)
   ViewModels/        screen state
   Features/          screens, one folder per feature
@@ -150,7 +156,7 @@ Pitaka/
   Intents/           Siri and Shortcuts
   PreviewSupport/    sample data for previews and the screenshot demo
 Shared/              the Quick log action, used by both targets
-PitakaControls/      the Control Center button
+PitakaControls/      the Control Center button and the Home Screen widget
 PitakaTests/
 scripts/             README screenshots
 ```

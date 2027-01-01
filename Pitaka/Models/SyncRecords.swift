@@ -23,7 +23,7 @@ final class DeletedRecord {
 
 /// Raw values are stored and sent to other devices: never rename one.
 enum SyncRecordKind: String, Codable, Sendable {
-    case account, bill, coin, transaction, debtPerson, debt, debtPayment, coolOff
+    case account, bill, coin, transaction, debtPerson, debt, debtPayment, coolOff, savingsGoal
 }
 
 /// Which ledger this is. Devices that have synced share one id; a new install, or a restored backup, has its own.

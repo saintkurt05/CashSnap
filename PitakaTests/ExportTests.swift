@@ -46,6 +46,7 @@ import Testing
         context.insert(bought); context.insert(skipped)
         skipped.skip()
         try ledger.save(TransactionDraft(type: .expense, amount: 11, account: cash, note: "\(m) shoes", coolOffItemID: bought.id))
+        try SavingsGoalService(context: context).setAside(d("0.123456789012345678"), for: SavingsGoalService(context: context).create(name: "\(m) trip", target: d("9000.5")))
         let gone = try ledger.addAccount(name: "\(m) gone", kind: .bank), goneToo = try ledger.addAccount(name: "\(m) gone too", kind: .bank)
         try ledger.save(TransactionDraft(type: .transfer, amount: 4, account: gone, destinationAccount: goneToo))
         for account in [gone, goneToo] { try AccountLifecycleService(context: context).delete(account) }
@@ -187,7 +188,7 @@ import Testing
         #expect(try contents(of: empty) == before)
         // A file from before IOUs existed still opens, and leaves none behind.
         var old = before
-        old.version = 1; old.debtPeople = nil; old.debts = nil; old.debtPayments = nil; old.coolOffs = nil
+        old.version = 1; old.debtPeople = nil; old.debts = nil; old.debtPayments = nil; old.coolOffs = nil; old.savingsGoals = nil
         for index in old.transactions.indices { old.transactions[index].debtEntryID = nil; old.transactions[index].debtPortion = nil; old.transactions[index].coolOffItemID = nil }
         try LedgerBackup.read(old.encoded()).restore(into: empty)
         #expect(try empty.fetchCount(FetchDescriptor<DebtEntry>()) == 0 && balances(in: empty) == money)
@@ -291,7 +292,8 @@ import Testing
             { $0.coins[0].assetClass = "x" }, { $0.transactions[0].type = "x" }, { $0.transactions[0].feeCurrency = "x" },
             { $0.bills[0].dueDay = 32 }, { $0.transactions[0].amount = "12abc" }, { $0.transactions[0].feeAmount = "" }, { $0.coins[0].quantity = "NaN" },
             { $0.debts?[0].personID = UUID() }, { $0.debts?[0].direction = "x" }, { $0.debts?[0].principal = "x" }, { $0.debtPayments?[0].debtID = nil },
-            { let debts = $0.debts ?? []; $0.debts = debts + debts }, { $0.coolOffs?[0].status = "x" }, { $0.coolOffs?[0].estimatedPrice = "x" }, { $0.transactions[0].debtEntryID = UUID() },
+            { let debts = $0.debts ?? []; $0.debts = debts + debts }, { $0.coolOffs?[0].status = "x" }, { $0.coolOffs?[0].estimatedPrice = "x" }, { $0.savingsGoals?[0].target = "x" }, { $0.savingsGoals?[0].setAside = "-1" },
+            { let goals = $0.savingsGoals ?? []; $0.savingsGoals = goals + goals }, { $0.transactions[0].debtEntryID = UUID() },
             { $0.transactions[0].date = Date(timeIntervalSinceReferenceDate: 1e300) },
         ]
         let target = try emptyLedger()

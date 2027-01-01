@@ -370,6 +370,34 @@ struct SyncMergeEngineTests {
         }
     }
 
+    // MARK: Settings
+
+    @Test("Category limits reach the other device, and the newest choice wins")
+    func categoryLimits() async throws {
+        let (phone, mac) = try await pair()
+        phone.limits["food"] = Decimal(string: "2000.05")
+        try await syncBothWays(phone, mac)
+        #expect(mac.limits["food"] == Decimal(string: "2000.05"))
+
+        // Chosen on both before they meet. The Mac's is later, whichever one sends first.
+        phone.limits["food"] = 2500
+        _ = try await phone.engine.makeEnvelope(lastKnownPeerSyncAt: nil)
+        mac.limits["food"] = 3000
+        mac.limits["fun"] = 800
+        try await syncBothWays(mac, phone)
+        for device in [phone, mac] { #expect(device.limits["food"] == 3000 && device.limits["fun"] == 800) }
+
+        // A limit taken away stays away. Another setting changed on the other device leaves the limits alone.
+        phone.limits["food"] = nil
+        try await syncBothWays(mac, phone)
+        mac.settings.set("500", forKey: SafeToSpendCalculator.bufferKey)
+        try await syncBothWays(phone, mac)
+        for device in [phone, mac] {
+            #expect(device.limits["food"] == nil && device.limits["fun"] == 800)
+            #expect(device.settings.string(forKey: SafeToSpendCalculator.bufferKey) == "500")
+        }
+    }
+
     // MARK: Helpers
 
     /// Two devices that share a ledger with three accounts of 10,000 each.
@@ -413,6 +441,12 @@ final class SyncDevice {
     deinit {
         try? FileManager.default.removeItem(at: folder)
         UserDefaults.standard.removePersistentDomain(forName: suite)
+    }
+
+    var settings: UserDefaults { UserDefaults(suiteName: suite) ?? .standard }
+    var limits: CategoryLimits {
+        get { settings.string(forKey: CategoryLimits.storageKey).flatMap(CategoryLimits.init) ?? CategoryLimits() }
+        set { settings.set(newValue.rawValue, forKey: CategoryLimits.storageKey) }
     }
 
     var context: ModelContext { container.mainContext }

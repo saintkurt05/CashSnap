@@ -23,6 +23,7 @@ struct SafeToSpendDetailSheet: View {
     @Query(sort: \Account.sortOrder) private var accounts: [Account]
     @Query(sort: \RecurringBill.sortOrder) private var bills: [RecurringBill]
     @Query private var people: [DebtPerson]
+    @Query private var goals: [SavingsGoal]
 
     /// The field being typed in, by its scroll id.
     private var typing: String? { isTypingBuffer ? "buffer" : isTypingDaily ? "daily" : isTypingPurchase ? "purchase" : nil }
@@ -80,7 +81,7 @@ struct SafeToSpendDetailSheet: View {
         return DecimalStorage.encode(value)
     }
 
-    private func calculator(_ schedule: PaydaySchedule) -> SafeToSpendCalculator { SafeToSpendCalculator(payday: schedule, buffer: DecimalStorage.decode(storedBuffer)) }
+    private func calculator(_ schedule: PaydaySchedule) -> SafeToSpendCalculator { SafeToSpendCalculator(payday: schedule, buffer: DecimalStorage.decode(storedBuffer), setAside: goals.setAsideTotal) }
     private func snapshot(for schedule: PaydaySchedule) -> SafeToSpendSnapshot {
         calculator(schedule).snapshot(accounts: accounts, bills: bills, people: people, rate: market.usdRate)
     }
@@ -112,6 +113,7 @@ struct SafeToSpendDetailSheet: View {
                 } label: { ValueRow("Debts \(Self.span(safe))") { Text(Format.moneySigned(-safe.owed)).privacyMasked() } }
             }
             if safe.buffer > 0 { ValueRow("Safety buffer") { Text(Format.moneySigned(-safe.buffer)).privacyMasked() } }
+            if safe.setAside > 0 { ValueRow("Set aside for goals") { Text(Format.moneySigned(-safe.setAside)).privacyMasked() } }
             ValueRow("Safe to spend") { Text(Format.money(safe.safePool)).foregroundStyle(safe.safePool < 0 && !isHidden ? AppTheme.caution : AppTheme.ink).privacyMasked() }.fontWeight(.semibold)
             ValueRow("Split over \(safe.daysUntilPayday == 1 ? "1 day" : "\(safe.daysUntilPayday) days")") { Text("\(Format.money(safe.exactPace)) / day").privacyMasked() }.fontWeight(.semibold)
         } header: {
@@ -155,29 +157,12 @@ struct SafeToSpendDetailSheet: View {
     private func checkUntil(_ safe: SafeToSpendSnapshot) -> some View {
         Section {
             ForEach(PaydaySchedule.monthEnds(), id: \.self) { end in
-                monthButton(end, pace: snapshot(for: .flexible(through: end)).dailyPace, isSelected: Calendar.current.isDate(end, inSameDayAs: safe.lastDay))
+                StretchRow(title: "End of \(end.formatted(.dateTime.month(.wide)))", pace: snapshot(for: .flexible(through: end)).dailyPace,
+                           isSelected: Calendar.current.isDate(end, inSameDayAs: safe.lastDay)) { payday = .flexible(through: end) }
             }
             DatePicker("Another date", selection: Binding(get: { safe.lastDay }, set: { payday = .flexible(through: $0) }),
                        in: Calendar.current.startOfDay(for: .now)..., displayedComponents: .date)
         } header: { Text("Check until").foregroundStyle(AppTheme.muted) }
-    }
-
-    private func monthButton(_ end: Date, pace: Decimal, isSelected: Bool) -> some View {
-        Button { payday = .flexible(through: end) } label: {
-            HStack(spacing: Space.s) {
-                ValueRow("End of \(end.formatted(.dateTime.month(.wide)))") {
-                    Text("\(Format.moneyWhole(pace)) / day").accessibilityLabel("\(Format.moneyWhole(pace)) a day").privacyMasked()
-                }
-                .foregroundStyle(AppTheme.ink)
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(AppTheme.muted))
-                    .contentTransition(.symbolEffect(.replace))
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1).accessibilityHidden(true)
-            }
-            .contentShape(.rect)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: Forecast

@@ -9,6 +9,7 @@ struct QuickLogSheet: View {
     @State private var confirmsDiscard = false
     @State private var isSplitting = false
     @State private var isPausing = false
+    @State private var isStretching = false
     @State private var savedCount = 0
     @State private var newAccount: AccountEdit?
     @FocusState private var isWritingNote: Bool
@@ -16,9 +17,12 @@ struct QuickLogSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.isPrivacyModeEnabled) private var isHidden
     @Query(sort: \Account.sortOrder) private var accounts: [Account]
     @Query(sort: \AssetHolding.sortOrder) private var assets: [AssetHolding]
     @Query private var transactions: [Transaction]
+    @AppStorage(PaydaySchedule.storageKey) private var payday = AppDefaults.payday
+    @AppStorage(CategoryLimits.storageKey) private var limits = CategoryLimits()
 
     init(mode: QuickLogModel.Mode = .expense, account: Account? = nil) {
         _model = State(initialValue: QuickLogModel(mode: mode, account: account))
@@ -63,6 +67,7 @@ struct QuickLogSheet: View {
         .sheet(isPresented: $isPausing) {
             AddCoolOffSheet(title: model.note.trimmed, price: model.amount, categoryID: model.categoryID) { dismiss() }
         }
+        .sheet(isPresented: $isStretching, onDismiss: { dismiss() }) { StretchIncomeSheet() }
         .task { await brainDump.warmUp() }
     }
 
@@ -96,7 +101,7 @@ struct QuickLogSheet: View {
                     }
                     amount
                     switch model.mode {
-                    case .expense, .income: categories
+                    case .expense, .income: categories; limitLine
                     case .transfer: feeChips
                     case .crypto: cryptoFields
                     }
@@ -173,6 +178,20 @@ struct QuickLogSheet: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
+        }
+    }
+
+    /// What is left of the chosen category's limit, counting the amount being typed.
+    @ViewBuilder private var limitLine: some View {
+        if model.mode == .expense, let budget = limits.budgets(transactions, month: model.date).first(where: { $0.id == model.categoryID }) {
+            let left = budget.left - model.ownShare
+            HStack(spacing: Space.xs) {
+                Text("\(budget.category.name) limit, \(model.date.formatted(.dateTime.month(.wide))):")
+                Text(left < 0 ? "\(Format.moneyShort(-left)) over" : "\(Format.moneyShort(left)) left").monospacedDigit()
+                    .foregroundStyle(left < 0 && !isHidden ? AppTheme.caution : AppTheme.ink).privacyMasked()
+            }
+            .font(.footnote).foregroundStyle(AppTheme.muted).frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
         }
     }
 
@@ -349,7 +368,7 @@ struct QuickLogSheet: View {
         // A screenshot of money received can be a repayment too. Its reference is what lets that be undone.
         if let row = model.saved, model.receipt != nil, !row.referenceNumber.isEmpty { MessageIngestionProcessor(context: context).askAboutRepayment(row) }
         AccessibilityNotification.Announcement("Saved").post()
-        dismiss()
+        if model.asksHowLong(payday) { isStretching = true } else { dismiss() }
     }
 }
 

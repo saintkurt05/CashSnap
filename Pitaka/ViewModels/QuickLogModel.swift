@@ -378,6 +378,12 @@ final class QuickLogModel {
         return account.balance < amount + feeAmount
     }
 
+    /// A stipend that just arrived changes how long the money should last. An old one being filled in doesn't.
+    func asksHowLong(_ payday: PaydaySchedule, now: Date = .now) -> Bool {
+        guard let saved, saved.type == .income, !payday.isPayday, let id = saved.categoryID, AppDefaults.stretchedIncome.contains(id) else { return false }
+        return saved.date > now.addingTimeInterval(-3 * 86_400)
+    }
+
     func save(with ledger: LedgerService) -> Bool {
         guard missing == nil else { return false }
         do {

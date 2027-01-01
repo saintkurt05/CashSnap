@@ -164,3 +164,7 @@ extension CoolOffItem: Stamped {
     static var syncKind: SyncRecordKind { .coolOff }
     static func essence(_ model: CoolOffItem) -> LedgerBackup.CoolOffRecord { .init(model).unstamped }
 }
+extension SavingsGoal: Stamped {
+    static var syncKind: SyncRecordKind { .savingsGoal }
+    static func essence(_ model: SavingsGoal) -> LedgerBackup.SavingsGoalRecord { .init(model).unstamped }
+}

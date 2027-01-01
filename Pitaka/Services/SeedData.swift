@@ -58,6 +58,7 @@ enum SeedData {
         // Their IOUs and repayments go with them.
         try context.fetch(FetchDescriptor<DebtPerson>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<CoolOffItem>()).forEach(context.delete)
+        try context.fetch(FetchDescriptor<SavingsGoal>()).forEach(context.delete)
         // A fresh ledger, not one with everything deleted: erasing here must never empty the other device.
         try context.fetch(FetchDescriptor<DeletedRecord>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<LedgerIdentity>()).forEach(context.delete)

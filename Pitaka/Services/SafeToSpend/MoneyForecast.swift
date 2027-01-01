@@ -22,7 +22,7 @@ struct MoneyForecast: Equatable, Sendable {
     static let dailyAmountKey = "forecastDailyAmount"
     static let limitInDays = 730
 
-    /// Spendable money, less the buffer.
+    /// Spendable money, less the buffer and what is set aside for goals.
     let pool: Decimal
     let dues: [Due]
     /// Dollar bills left out because there is no exchange rate yet.
@@ -61,7 +61,7 @@ extension SafeToSpendCalculator {
         let dues = unpaid.compactMap { bill in bill.amountInBase.map { MoneyForecast.Due(name: bill.name, date: bill.dueDate, amount: $0) } }
             + debts.compactMap { debt in debt.dueDate.map { MoneyForecast.Due(name: debt.personName, date: $0, amount: debt.amount, isDebt: true) } }
         let uncounted = unpaid.filter { $0.amountInBase == nil }.map(\.name)
-        return MoneyForecast(pool: accounts.postable.filter(\.isSpendable).reduce(0) { $0 + $1.balance } - max(0, buffer), dues: dues,
+        return MoneyForecast(pool: accounts.postable.filter(\.isSpendable).reduce(0) { $0 + $1.balance } - max(0, buffer) - max(0, setAside), dues: dues,
                              uncounted: Array(Set(uncounted)).sorted(), now: now, calendar: calendar)
     }
 }

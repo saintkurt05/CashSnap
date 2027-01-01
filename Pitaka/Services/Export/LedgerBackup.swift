@@ -29,8 +29,8 @@ enum BackupError: LocalizedError, Equatable {
 struct LedgerBackup: Codable, Equatable, Sendable {
     static let formatName = "pitaka-backup"
     /// 2 added IOUs. 3 added when each record last changed. 4 added paused purchases. 5 added the names of deleted
-    /// accounts, and allows a ledger without any.
-    static let currentVersion = 5
+    /// accounts, and allows a ledger without any. 6 added savings goals.
+    static let currentVersion = 6
 
     var format = formatName
     var version = currentVersion
@@ -45,6 +45,7 @@ struct LedgerBackup: Codable, Equatable, Sendable {
     var debts: [DebtRecord]?
     var debtPayments: [DebtPaymentRecord]?
     var coolOffs: [CoolOffRecord]?
+    var savingsGoals: [SavingsGoalRecord]?
 
     struct AccountRecord: SyncRecord, Codable, Equatable, Sendable {
         var id: UUID
@@ -196,6 +197,16 @@ struct LedgerBackup: Codable, Equatable, Sendable {
         var changedBy: String?
     }
 
+    struct SavingsGoalRecord: SyncRecord, Codable, Equatable, Sendable {
+        var id: UUID
+        var name: String
+        var target: ExactDecimalString
+        var setAside: ExactDecimalString
+        var createdAt: Date
+        var updatedAt: Date?
+        var changedBy: String?
+    }
+
     struct RateRecord: Codable, Equatable, Sendable {
         var id: UUID
         var rate: ExactDecimalString
@@ -225,6 +236,7 @@ extension LedgerBackup {
         debts = try context.fetch(FetchDescriptor<DebtEntry>()).map(DebtRecord.init).sorted(by: Self.oldestFirst)
         debtPayments = try context.fetch(FetchDescriptor<DebtPayment>()).map(DebtPaymentRecord.init).sorted(by: Self.oldestFirst)
         coolOffs = try context.fetch(FetchDescriptor<CoolOffItem>()).map(CoolOffRecord.init).sorted(by: Self.oldestFirst)
+        savingsGoals = try context.fetch(FetchDescriptor<SavingsGoal>()).map(SavingsGoalRecord.init).sorted(by: Self.oldestFirst)
     }
 
     /// The order records are written in, so the same ledger always makes the same file.
@@ -247,6 +259,7 @@ extension LedgerBackup {
         if !coins.isEmpty { parts.append(count(coins.count, "coin", "coins")) }
         if let debts, !debts.isEmpty { parts.append(count(debts.count, "IOU", "IOUs")) }
         if let coolOffs, !coolOffs.isEmpty { parts.append(count(coolOffs.count, "paused purchase", "paused purchases")) }
+        if let savingsGoals, !savingsGoals.isEmpty { parts.append(count(savingsGoals.count, "savings goal", "savings goals")) }
         parts.append(count(transactions.count, "entry", "entries"))
         return parts.formatted(.list(type: .and))
     }
@@ -326,6 +339,13 @@ extension LedgerBackup.CoolOffRecord {
         self.init(id: model.id, title: model.title, estimatedPrice: ExactDecimalString(text: model.estimatedPriceRaw), categoryID: model.categoryRaw,
                   sourceNote: model.sourceNote, durationHours: model.durationHours, createdAt: model.createdAt, unlockAt: model.unlockAt, status: model.statusRaw,
                   decidedAt: model.decidedAt, linkedTransactionID: model.linkedTransactionID, updatedAt: model.updatedAt, changedBy: model.lastModifiedByDeviceID)
+    }
+}
+
+extension LedgerBackup.SavingsGoalRecord {
+    init(_ model: SavingsGoal) {
+        self.init(id: model.id, name: model.name, target: ExactDecimalString(text: model.targetRaw), setAside: ExactDecimalString(text: model.setAsideRaw),
+                  createdAt: model.createdAt, updatedAt: model.updatedAt, changedBy: model.lastModifiedByDeviceID)
     }
 }
 
@@ -415,11 +435,17 @@ extension LedgerBackup {
         try check(coolOffs.allSatisfy { CoolOffStatus(rawValue: $0.status) != nil }, "a paused purchase has an unknown status")
         try check(coolOffs.allSatisfy { isNumber($0.estimatedPrice) }, "a paused purchase has an unreadable amount")
 
+        let goals = savingsGoals ?? []
+        try check(isUnique(goals.map(\.id)), "a savings goal appears twice")
+        try check(goals.allSatisfy { isNumber($0.target) && isNumber($0.setAside) }, "a savings goal has an unreadable amount")
+        // Less than nothing set aside would add to Safe to spend.
+        try check(goals.allSatisfy { $0.target.value > 0 && $0.setAside.value >= 0 }, "a savings goal has an impossible amount")
+
         let dates = [createdAt] + accounts.map(\.createdAt) + bills.flatMap { [$0.startDate, $0.createdAt] }
             + coins.flatMap { [$0.createdAt, $0.priceUpdatedAt ?? $0.createdAt] } + transactions.flatMap { [$0.date, $0.createdAt] }
             + rates.flatMap { [$0.publishedAt, $0.fetchedAt] } + people.map(\.createdAt)
             + debts.flatMap { [$0.dateLent, $0.dueDate ?? $0.dateLent, $0.createdAt] } + payments.flatMap { [$0.date, $0.createdAt] }
-            + coolOffs.flatMap { [$0.createdAt, $0.unlockAt, $0.decidedAt ?? $0.createdAt] }
+            + coolOffs.flatMap { [$0.createdAt, $0.unlockAt, $0.decidedAt ?? $0.createdAt] } + goals.map(\.createdAt)
         try check(dates.allSatisfy { (Date.distantPast...Date.distantFuture).contains($0) }, "a date is out of range")
     }
 }
@@ -470,6 +496,7 @@ extension LedgerBackup {
         let oldDebts = try context.fetch(FetchDescriptor<DebtEntry>())
         let oldPayments = try context.fetch(FetchDescriptor<DebtPayment>())
         let oldCoolOffs = try context.fetch(FetchDescriptor<CoolOffItem>())
+        let oldGoals = try context.fetch(FetchDescriptor<SavingsGoal>())
 
         // Left alone, because linking thousands of rows again takes seconds.
         let sameRows = Self.unchanged(oldRows, TransactionRecord.init, transactions)
@@ -503,6 +530,7 @@ extension LedgerBackup {
         let keptDebts = keep(oldDebts, by: \.id, in: (debts ?? []).map(\.id))
         let keptPeople = keep(oldPeople, by: \.id, in: (debtPeople ?? []).map(\.id))
         let keptCoolOffs = keep(oldCoolOffs, by: \.id, in: (coolOffs ?? []).map(\.id))
+        let keptGoals = keep(oldGoals, by: \.id, in: (savingsGoals ?? []).map(\.id))
         let keptRates = keep(oldRates, by: \.id, in: rates.map(\.id))
 
         var accountsByID: [UUID: Account] = [:], billsByID: [UUID: RecurringBill] = [:], coinsByID: [UUID: AssetHolding] = [:]
@@ -664,6 +692,17 @@ extension LedgerBackup {
             item.notificationIdentifier = CoolOffReminder.identifier(for: record.id)
             item.updatedAt = record.updatedAt ?? record.createdAt
             item.lastModifiedByDeviceID = record.changedBy ?? ""
+        }
+
+        for record in savingsGoals ?? [] {
+            let goal = model(keptGoals[record.id]) { SavingsGoal(name: record.name, target: 0) }
+            goal.id = record.id
+            goal.name = record.name
+            goal.target = record.target.value
+            goal.setAside = record.setAside.value
+            goal.createdAt = record.createdAt
+            goal.updatedAt = record.updatedAt ?? record.createdAt
+            goal.lastModifiedByDeviceID = record.changedBy ?? ""
         }
 
         // A stored rate is never edited, so one that is already here is already right, except for its age.

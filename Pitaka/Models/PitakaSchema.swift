@@ -9,7 +9,7 @@ enum PitakaSchemaV1: VersionedSchema {
     static let versionIdentifier = Schema.Version(1, 0, 0)
     static var models: [any PersistentModel.Type] {
         [Account.self, RecurringBill.self, AssetHolding.self, Transaction.self, FXRateSnapshot.self,
-         DebtPerson.self, DebtEntry.self, DebtPayment.self, CoolOffItem.self, DeletedRecord.self, LedgerIdentity.self]
+         DebtPerson.self, DebtEntry.self, DebtPayment.self, CoolOffItem.self, SavingsGoal.self, DeletedRecord.self, LedgerIdentity.self]
     }
 }
 

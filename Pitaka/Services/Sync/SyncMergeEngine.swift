@@ -145,7 +145,8 @@ private struct LedgerStore: Sendable {
         let ledger = LedgerBackup(createdAt: .now, baseCurrencyCode: AppDefaults.baseCurrencyCode, accounts: try records(AccountDTO.init),
                                   bills: try records(RecurringBillDTO.init), coins: try records(CryptoHoldingDTO.init), transactions: try records(TransactionDTO.init),
                                   rates: rates, debtPeople: try records(DebtPersonDTO.init), debts: try records(DebtEntryDTO.init),
-                                  debtPayments: try records(DebtPaymentDTO.init), coolOffs: try records(CoolOffItemDTO.init))
+                                  debtPayments: try records(DebtPaymentDTO.init), coolOffs: try records(CoolOffItemDTO.init),
+                                  savingsGoals: try records(SavingsGoalDTO.init))
         guard let identity = try context.fetch(FetchDescriptor<LedgerIdentity>()).first else { throw SyncError.notSaved }
         let deletions = try context.fetch(FetchDescriptor<DeletedRecord>()).compactMap { record in
             record.kind.map { DeletionDTO(id: record.id, kind: $0, deletedAt: record.deletedAt, deviceID: record.deviceID) }
@@ -199,11 +200,11 @@ private struct SyncPreferences: Sendable {
 
     func current(now: Date = .now) -> SyncPreferencesDTO {
         var found = SyncPreferencesDTO(payday: defaults.string(forKey: PaydaySchedule.storageKey), safetyBuffer: defaults.string(forKey: SafeToSpendCalculator.bufferKey),
-                                       countsOwedToYou: defaults.bool(forKey: NetWorth.countsOwedKey))
+                                       categoryLimits: defaults.string(forKey: CategoryLimits.storageKey), countsOwedToYou: defaults.bool(forKey: NetWorth.countsOwedKey))
         let last = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(SyncPreferencesDTO.self, from: $0) }
         if let last, last.values == found { return last }
         // Never chosen, so it has no date and can't win over a real choice.
-        if last == nil, found.payday == nil, found.safetyBuffer == nil, !found.countsOwedToYou { return found }
+        if last == nil, found.payday == nil, found.safetyBuffer == nil, found.categoryLimits == nil, !found.countsOwedToYou { return found }
         (found.updatedAt, found.changedBy) = (now, deviceID)
         remember(found)
         return found
@@ -214,6 +215,7 @@ private struct SyncPreferences: Sendable {
         func set(_ value: String?, _ key: String) { if defaults.string(forKey: key) != value { defaults.set(value, forKey: key) } }
         set(new.payday, PaydaySchedule.storageKey)
         set(new.safetyBuffer, SafeToSpendCalculator.bufferKey)
+        set(new.categoryLimits, CategoryLimits.storageKey)
         if defaults.bool(forKey: NetWorth.countsOwedKey) != new.countsOwedToYou { defaults.set(new.countsOwedToYou, forKey: NetWorth.countsOwedKey) }
         if new.updatedAt != nil { remember(new) } else { defaults.removeObject(forKey: Self.key) }
     }
@@ -375,7 +377,7 @@ private struct LedgerMerger {
     private var deletions: [UUID: DeletionDTO]
     private var accounts: Table<AccountDTO>, bills: Table<RecurringBillDTO>, coins: Table<CryptoHoldingDTO>, rows: Table<TransactionDTO>
     private var people: Table<DebtPersonDTO>, debts: Table<DebtEntryDTO>, payments: Table<DebtPaymentDTO>
-    private var coolOffs: Table<CoolOffItemDTO>
+    private var coolOffs: Table<CoolOffItemDTO>, goals: Table<SavingsGoalDTO>
     private var onMine: Set<UUID>, onTheirs: Set<UUID>
     /// Copies of a payment that were folded into another one.
     private(set) var duplicates: Set<UUID> = []
@@ -395,6 +397,7 @@ private struct LedgerMerger {
         debts = table { $0.debts ?? [] }
         payments = table { $0.debtPayments ?? [] }
         coolOffs = table { $0.coolOffs ?? [] }
+        goals = table { $0.savingsGoals ?? [] }
         // Deleting an account is final. Nothing brings it back: not a later edit, nor something logged there in the meantime.
         let gone = accounts.all.filter { deletions[$0.key] != nil }.mapValues(\.name)
         accounts.unlinkAccounts(gone)
@@ -418,8 +421,8 @@ private struct LedgerMerger {
 
         let ledger = LedgerBackup(createdAt: mine.ledger.createdAt, baseCurrencyCode: mine.ledger.baseCurrencyCode, accounts: accounts.records, bills: bills.records,
                                   coins: coins.records, transactions: rows.records, rates: [], debtPeople: people.records, debts: debts.records, debtPayments: payments.records,
-                                  coolOffs: coolOffs.records)
-        let live = accounts.live.union(bills.live).union(coins.live).union(rows.live).union(people.live).union(debts.live).union(payments.live).union(coolOffs.live)
+                                  coolOffs: coolOffs.records, savingsGoals: goals.records)
+        let live = accounts.live.union(bills.live).union(coins.live).union(rows.live).union(people.live).union(debts.live).union(payments.live).union(coolOffs.live).union(goals.live)
         return SyncPayload(ledgerID: mine.ledgerID, isPristine: mine.isPristine && theirs.isPristine, ledger: ledger,
                            deletions: deletions.values.filter { !live.contains($0.id) }.sorted(by: DeletionDTO.inOrder),
                            preferences: .merging(mine.preferences, theirs.preferences))
@@ -439,6 +442,7 @@ private struct LedgerMerger {
         debts.live = undeleted(debts)
         payments.live = undeleted(payments)
         coolOffs.live = undeleted(coolOffs)
+        goals.live = undeleted(goals)
 
         let halves = Dictionary(grouping: rows.all.values.filter { $0.linkID != nil }, by: \.linkID)
         let repayments = Dictionary(grouping: payments.all.values.filter { $0.transactionID != nil }, by: \.transactionID)
@@ -716,6 +720,7 @@ extension DebtPersonDTO: LinkedRecord { fileprivate var links: [UUID?] { [] } }
 extension DebtEntryDTO: LinkedRecord { fileprivate var links: [UUID?] { [personID, sourceTransactionID] } }
 extension DebtPaymentDTO: LinkedRecord { fileprivate var links: [UUID?] { [debtID, transactionID] } }
 extension CoolOffItemDTO: LinkedRecord { fileprivate var links: [UUID?] { [linkedTransactionID] } }
+extension SavingsGoalDTO: LinkedRecord { fileprivate var links: [UUID?] { [] } }
 
 private extension LinkedRecord {
     func newest(_ other: Self, deletions: [UUID: DeletionDTO]) -> Self {
@@ -746,17 +751,18 @@ private extension DeletionDTO {
 }
 
 private extension SyncPreferencesDTO {
-    var values: SyncPreferencesDTO { SyncPreferencesDTO(payday: payday, safetyBuffer: safetyBuffer, countsOwedToYou: countsOwedToYou) }
+    var values: SyncPreferencesDTO { SyncPreferencesDTO(payday: payday, safetyBuffer: safetyBuffer, categoryLimits: categoryLimits, countsOwedToYou: countsOwedToYou) }
 
     /// The newest wins. What it never set is taken from the other one.
     static func merging(_ a: SyncPreferencesDTO, _ b: SyncPreferencesDTO) -> SyncPreferencesDTO {
-        func rank(_ value: SyncPreferencesDTO) -> (Date, String, String, String, Int) {
-            (value.updatedAt ?? .distantPast, value.changedBy ?? "", value.payday ?? "", value.safetyBuffer ?? "", value.countsOwedToYou ? 1 : 0)
+        func rank(_ value: SyncPreferencesDTO) -> (Date, String, String, String, String, Int) {
+            (value.updatedAt ?? .distantPast, value.changedBy ?? "", value.payday ?? "", value.safetyBuffer ?? "", value.categoryLimits ?? "", value.countsOwedToYou ? 1 : 0)
         }
         let (old, new) = rank(a) < rank(b) ? (a, b) : (b, a)
         var result = new
         result.payday = new.payday ?? old.payday
         result.safetyBuffer = new.safetyBuffer ?? old.safetyBuffer
+        result.categoryLimits = new.categoryLimits ?? old.categoryLimits
         return result
     }
 }
@@ -842,6 +848,7 @@ private extension SyncPayload {
         copy.ledger.debts = tidy(ledger.debts ?? [])
         copy.ledger.debtPayments = tidy(ledger.debtPayments ?? [])
         copy.ledger.coolOffs = tidy(ledger.coolOffs ?? [])
+        copy.ledger.savingsGoals = tidy(ledger.savingsGoals ?? [])
         copy.deletions = deletions.sorted(by: DeletionDTO.inOrder)
         return copy
     }
@@ -932,5 +939,7 @@ private extension SyncMergeReport {
         mergedIOUs = [people, debts, payments].reduce(0) { $0 + $1.added.count + $1.changed.count + $1.removed.count }
         let coolOffs = differences(old.coolOffs ?? [], new.coolOffs ?? [])
         mergedCoolOffs = coolOffs.added.count + coolOffs.changed.count + coolOffs.removed.count
+        let goals = differences(old.savingsGoals ?? [], new.savingsGoals ?? [])
+        mergedGoals = goals.added.count + goals.changed.count + goals.removed.count
     }
 }

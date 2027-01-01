@@ -110,6 +110,9 @@ enum AppDefaults {
         Category("other-income", "Other income", symbol: "plus.circle", kind: .income),
     ]
 
+    /// Logging one of these asks how long it should last, when no payday is fixed.
+    static let stretchedIncome: Set<String> = ["stipend", "allowance", "salary"]
+
     /// Words the brain dump recognizes, by category id. Lowercase, singular. Longer phrases win, so
     /// "grab food" is food and "grab" is transport. Categories also answer to their own name.
     static let categoryKeywords: [String: [String]] = [

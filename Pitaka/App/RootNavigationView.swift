@@ -18,10 +18,12 @@ struct RootNavigationView: View {
             .sheet(isPresented: $navigation.isLogging) { QuickLogSheet() }
             .sheet(isPresented: $navigation.isSyncing) { DeviceSyncView(syncsNow: true) }
             .sheet(isPresented: $navigation.isShowingVault) { CoolOffVaultSheet() }
+            .sheet(isPresented: $navigation.isShowingGoals) { SavingsGoalsSheet() }
             .modifier(CoolOffReminders())
             .modifier(DueReminders())
             .onAppear { ScreenshotDemo.open(navigation) }
             #if os(iOS)
+            .modifier(WidgetSettings())
             .onChange(of: QuickLogRequest.shared.isWaiting, initial: true) { _, isWaiting in
                 guard isWaiting else { return }
                 QuickLogRequest.shared.isWaiting = false
@@ -122,7 +124,7 @@ struct PitakaCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @AppStorage(PrivacyMode.storageKey, store: AppConfiguration.defaults) private var isPrivate = false
 
-    private var isBlocked: Bool { lock.isCovered || navigation.isLogging || navigation.isSyncing || navigation.isShowingVault }
+    private var isBlocked: Bool { lock.isCovered || navigation.isLogging || navigation.isSyncing || navigation.isShowingVault || navigation.isShowingGoals }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -131,8 +133,9 @@ struct PitakaCommands: Commands {
                 // The sync screen is the one sheet this command belongs to.
                 if navigation.isSyncing { sync?.syncIfPaired() } else { show { navigation.isSyncing = true } }
             }
-            .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(lock.isCovered || navigation.isLogging || navigation.isShowingVault)
+            .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(lock.isCovered || navigation.isLogging || navigation.isShowingVault || navigation.isShowingGoals)
             Button("Cool-Off Vault") { show { navigation.isShowingVault = true } }.disabled(isBlocked)
+            Button("Savings Goals") { show { navigation.isShowingGoals = true } }.disabled(isBlocked)
         }
         CommandGroup(before: .sidebar) {
             ForEach(Array(AppNavigation.Screen.allCases.enumerated()), id: \.element) { index, screen in

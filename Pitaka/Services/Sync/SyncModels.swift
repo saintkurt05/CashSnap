@@ -82,6 +82,7 @@ typealias DebtPersonDTO = LedgerBackup.DebtPersonRecord
 typealias DebtEntryDTO = LedgerBackup.DebtRecord
 typealias DebtPaymentDTO = LedgerBackup.DebtPaymentRecord
 typealias CoolOffItemDTO = LedgerBackup.CoolOffRecord
+typealias SavingsGoalDTO = LedgerBackup.SavingsGoalRecord
 
 /// Something that was deleted (a `DeletedRecord`), so the other device deletes it too.
 struct DeletionDTO: Codable, Equatable, Sendable {
@@ -97,6 +98,8 @@ struct SyncPreferencesDTO: Codable, Equatable, Sendable {
     var payday: String?
     /// `SafeToSpendCalculator.bufferKey`, as the person typed it. Nil when never set.
     var safetyBuffer: String?
+    /// `CategoryLimits.storageKey`. Nil when never set.
+    var categoryLimits: String?
     /// `NetWorth.countsOwedKey`.
     var countsOwedToYou: Bool
     var updatedAt: Date?
@@ -197,6 +200,8 @@ struct SyncMergeReport: Codable, Equatable, Sendable {
     var mergedIOUs = 0
     /// Paused purchases added, decided or changed.
     var mergedCoolOffs = 0
+    /// Savings goals added, changed or removed.
+    var mergedGoals = 0
     /// Two copies of one payment that became one.
     var removedDuplicates = 0
     /// This device's ledger was replaced whole, on a first sync or by choice.
@@ -204,7 +209,7 @@ struct SyncMergeReport: Codable, Equatable, Sendable {
     var syncedAt: Date
 
     var changedNothing: Bool {
-        addedTransactions + changedTransactions + updatedAccounts + mergedBills + mergedIOUs + mergedCoolOffs + removedDuplicates == 0 && !replacedLedger
+        addedTransactions + changedTransactions + updatedAccounts + mergedBills + mergedIOUs + mergedCoolOffs + mergedGoals + removedDuplicates == 0 && !replacedLedger
     }
 }
 

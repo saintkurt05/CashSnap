@@ -109,6 +109,7 @@ extension SyncMergeReport {
             Self.count(mergedBills, "bill update", "bill updates"),
             Self.count(mergedIOUs, "IOU update", "IOU updates"),
             Self.count(mergedCoolOffs, "paused purchase", "paused purchases"),
+            Self.count(mergedGoals, "goal update", "goal updates"),
             Self.count(removedDuplicates, "duplicate removed", "duplicates removed"),
         ].compactMap { $0 }
         return parts.isEmpty ? "Already up to date" : parts.joined(separator: ", ")

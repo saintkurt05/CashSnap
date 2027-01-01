@@ -86,7 +86,7 @@ Every name and amount in these pictures is invented.
 After pairing, it is one tap: **⇧⌘S** on the Mac, or Sync in Settings on the iPhone. [SYNC_SETUP.md](SYNC_SETUP.md) covers pairing, the first sync and troubleshooting.
 
 > [!NOTE]
-> With a free Apple ID, Apple ends the iPhone app's signing after 7 days. Run it from Xcode again and your data is still there. The Mac app has no such limit.
+> With a free Apple ID, Apple ends the iPhone app's signing after 7 days. To renew it, plug in the iPhone and run `scripts/reinstall-iphone.sh`: it backs up your data, installs over the old app and checks that nothing was lost. Don't delete the app first; that deletes its data. The Mac app has no such limit.
 
 ## What it does
 
@@ -99,10 +99,13 @@ After pairing, it is one tap: **⇧⌘S** on the Mac, or Sync in Settings on the
 
 **Answers before you decide**
 - **Safe to spend:** a daily pace after bills, debts and a buffer, until payday (*kinsenas*, monthly, every 2 weeks) or any date you pick. It also tells you how long your money will last, and shows it going down day by day with each bill and debt marked.
+- **Stretch a stipend:** with no fixed payday, logging a stipend asks how long the money should last, and shows what each choice leaves per day.
+- **Category limits:** set the most you want to spend on food or fun in a month, and see what is left while you log.
 - **Bill and debt reminders:** 3 days before and on the day, with no amounts on the Lock Screen.
 - **Survival runway:** how many months your money lasts at your usual spending. It is on the Mac overview.
 - **People who owe me (*pautang*):** split a bill or lend money without it counting as spending.
 - **48-hour cool-off vault:** pause a purchase, sleep on it, then buy or skip.
+- **Savings goals:** set money aside for a laptop or a trip. It stays in your account and stops counting as safe to spend.
 
 **Charts in the style of Apple Stocks**
 - A 7-day line for every coin, and a badge you tap to switch between percent, price change, value and gain.
@@ -113,6 +116,7 @@ After pairing, it is one tap: **⇧⌘S** on the Mac, or Sync in Settings on the
 - **Receipts:** paste a screenshot or pick a photo on iPhone, or drag and drop on the Mac. Read on the device, then discarded.
 - **Automatic logging:** Apple Shortcuts hands Maya texts and Landbank emails to CashSnap, with Undo.
 - Also from Siri, Control Center, the Lock Screen and Back Tap.
+- A Home Screen widget shows what is safe to spend each day, and stays hidden when your balances are. The medium size has a button that opens quick log.
 
 The [guide](docs/GUIDE.md) explains how each part works, including privacy, prices, backups and export.
 

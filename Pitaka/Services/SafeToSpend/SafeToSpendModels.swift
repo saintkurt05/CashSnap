@@ -39,7 +39,7 @@ struct SafeToSpendSnapshot: Equatable, Sendable {
     }
     enum Status: Equatable, Sendable { case healthy, tight, shortfall }
     /// What the money runs out on.
-    enum Shortage: Equatable, Sendable { case bills, buffer, balance }
+    enum Shortage: Equatable, Sendable { case bills, buffer, goals, balance }
 
     let holdings: [Holding]
     /// Money left alone, such as savings pockets.
@@ -49,6 +49,8 @@ struct SafeToSpendSnapshot: Equatable, Sendable {
     let paid: [PaidBill]
     /// Kept untouched. Zero when not used.
     let buffer: Decimal
+    /// Held back for savings goals. Still in the accounts.
+    var setAside: Decimal = 0
     /// The first day not covered: payday, or the day after the one chosen when `isPayday` is false.
     let nextPayday: Date
     let daysUntilPayday: Int
@@ -66,7 +68,7 @@ struct SafeToSpendSnapshot: Equatable, Sendable {
     /// Bills left out because there is no exchange rate for them yet.
     var uncounted: [DueBill] { unpaid.filter { $0.amountInBase == nil } }
     var owed: Decimal { debts.reduce(0) { $0 + $1.amount } }
-    var safePool: Decimal { spendablePool - unpaidBills - owed - buffer }
+    var safePool: Decimal { spendablePool - unpaidBills - owed - buffer - setAside }
     /// The last day covered.
     var lastDay: Date { calendar.date(byAdding: .day, value: -1, to: nextPayday) ?? nextPayday }
 
@@ -82,6 +84,8 @@ struct SafeToSpendSnapshot: Equatable, Sendable {
     var shortage: Shortage? {
         if shortfall == 0 { return nil }
         if spendablePool < 0 { return .balance }
+        // Without the goals there would be enough, so taking some of it back is the way out.
+        if setAside >= shortfall { return .goals }
         return spendablePool < unpaidBills + owed ? .bills : .buffer
     }
 

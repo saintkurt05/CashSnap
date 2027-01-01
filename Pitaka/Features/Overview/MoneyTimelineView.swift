@@ -16,13 +16,14 @@ struct MoneyTimelineView: View {
     @Query(sort: \Account.sortOrder) private var accounts: [Account]
     @Query(sort: \RecurringBill.sortOrder) private var bills: [RecurringBill]
     @Query private var people: [DebtPerson]
+    @Query private var goals: [SavingsGoal]
 
     private var daily: Decimal { max(0, DecimalStorage.decode(storedDaily)) }
     private var buffer: Decimal { max(0, DecimalStorage.decode(storedBuffer)) }
 
     var body: some View {
         let ends = PaydaySchedule.monthEnds()
-        let forecast = SafeToSpendCalculator(payday: .flexible(through: ends[month]), buffer: buffer).forecast(accounts: accounts, bills: bills, people: people, rate: market.usdRate)
+        let forecast = SafeToSpendCalculator(payday: .flexible(through: ends[month]), buffer: buffer, setAside: goals.setAsideTotal).forecast(accounts: accounts, bills: bills, people: people, rate: market.usdRate)
         let timeline = forecast.timeline(spending: daily, through: ends[month])
         GroupedList {
             Group {
@@ -61,7 +62,8 @@ struct MoneyTimelineView: View {
             VStack(alignment: .leading, spacing: Space.xs) {
                 if daily == 0 { Text("Shows bills and debts only. Go back and enter daily spending to include it.") }
                 else { Text(isHidden ? "Includes your daily spending." : "Includes spending \(Format.moneyShort(daily)) a day.") }
-                Text(buffer > 0 ? "Leaves your safety buffer alone, and counts on nothing new coming in." : "Counts on nothing new coming in.")
+                let kept = [buffer > 0 ? "safety buffer" : nil, goals.setAsideTotal > 0 ? "savings goals" : nil].compactMap { $0 }
+                Text(kept.isEmpty ? "Counts on nothing new coming in." : "Leaves your \(kept.formatted(.list(type: .and))) alone, and counts on nothing new coming in.")
             }
             .foregroundStyle(AppTheme.muted)
         }

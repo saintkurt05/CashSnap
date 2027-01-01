@@ -27,6 +27,16 @@ enum PaydaySchedule: Hashable, Sendable {
         return (first..<first + 3).map { endOfMonth(ahead: $0, from: now, calendar: calendar) }
     }
 
+    /// Ways to stretch money that just came in, soonest first: two weeks, a month, then the month ends. Today counts.
+    static func stretches(from now: Date = .now, calendar: Calendar = .current) -> [(title: String, end: Date, isMonthEnd: Bool)] {
+        let calendar = gregorian(calendar), today = calendar.startOfDay(for: now)
+        let months = monthEnds(from: now, calendar: calendar).map { (title: "End of \($0.formatted(.dateTime.month(.wide)))", end: $0, isMonthEnd: true) }
+        let spans = [("2 weeks", DateComponents(day: 13)), ("1 month", DateComponents(month: 1, day: -1))].compactMap { title, length in
+            calendar.date(byAdding: length, to: today).map { (title: title, end: $0, isMonthEnd: false) }
+        }
+        return (spans.filter { span in !months.contains { calendar.isDate($0.end, inSameDayAs: span.end) } } + months).sorted { $0.end < $1.end }
+    }
+
     /// The first payday after today. On payday itself this is already the following one.
     func nextPayday(after now: Date, calendar: Calendar = .current) -> Date { paydays(around: now, calendar).next }
 

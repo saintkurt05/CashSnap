@@ -160,6 +160,7 @@ struct CoolOffImpactSection: View {
     @Query(sort: \RecurringBill.sortOrder) private var bills: [RecurringBill]
     @Query private var transactions: [Transaction]
     @Query private var people: [DebtPerson]
+    @Query private var goals: [SavingsGoal]
 
     var body: some View {
         // Even the days and hours would give away what you spend and earn.
@@ -180,7 +181,7 @@ struct CoolOffImpactSection: View {
     }
 
     private var safe: SafeToSpendSnapshot {
-        SafeToSpendCalculator(payday: payday, buffer: DecimalStorage.decode(buffer)).snapshot(accounts: accounts, bills: bills, people: people, rate: market.usdRate)
+        SafeToSpendCalculator(payday: payday, buffer: DecimalStorage.decode(buffer), setAside: goals.setAsideTotal).snapshot(accounts: accounts, bills: bills, people: people, rate: market.usdRate)
     }
 
     private func impact(_ safe: SafeToSpendSnapshot) -> CoolOffImpactSnapshot {
